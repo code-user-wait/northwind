@@ -196,7 +196,7 @@ container exec blog-app sh -lc 'COMPOSER_HOME=/tmp/composer php /app/.tools/comp
 
 ## 尚未完成
 
-- 图片上传与私有媒体（当前封面只支持 URL / 站内路径）。
+- 图片上传与私有媒体（当前封面只支持 URL / 站内路径）；实施计划见 [FEATURE-ROADMAP.md](FEATURE-ROADMAP.md)。
 - 预约发布、撤下、固定链接预设切换与 301。
 - 作者邀请与作者隔离（`author` 角色已有，但后台目前只开放给管理员）。
 - 评论邮件通知、2FA、自服务密码重置。
