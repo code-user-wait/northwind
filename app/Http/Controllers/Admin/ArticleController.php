@@ -1,0 +1,387 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Exceptions\StaleDraftException;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\PublishRequest;
+use App\Http\Requests\SaveDraftRequest;
+use App\Models\Article;
+use App\Models\ArticleDraft;
+use App\Models\ArticleVersion;
+use App\Models\AuditEvent;
+use App\Models\Category;
+use App\Models\Series;
+use App\Models\Tag;
+use App\Services\ArticlePublisher;
+use App\Services\AuditLogger;
+use App\Services\DraftWriter;
+use App\Services\MarkdownRenderer;
+use App\Services\SlugService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
+
+class ArticleController extends Controller
+{
+    public function index(): View
+    {
+        $articles = Article::query()
+            ->with(['author', 'draft', 'publishedVersion'])
+            ->latest('updated_at')
+            ->paginate(12);
+
+        $audits = AuditEvent::query()
+            ->with('actor')
+            ->latest('id')
+            ->limit(8)
+            ->get();
+
+        return view('admin.articles.index', compact('articles', 'audits'));
+    }
+
+    public function create(): View
+    {
+        $article = new Article;
+        $draft = new ArticleDraft([
+            'title' => '',
+            'excerpt' => '',
+            'body_markdown' => '',
+            'revision' => 1,
+        ]);
+
+        $defaultCategory = Category::query()->where('is_default', true)->first();
+
+        return view('admin.articles.edit', [
+            'article' => $article,
+            'draft' => $draft,
+            'isNew' => true,
+            'categories' => Category::query()->orderBy('position')->orderBy('name')->get(),
+            'tags' => Tag::query()->orderBy('name')->get(),
+            'seriesList' => Series::query()->orderBy('position')->orderBy('name')->get(),
+            'selectedCategories' => collect($defaultCategory?->id ? [$defaultCategory->id] : []),
+            'selectedTags' => collect(),
+            'primaryCategoryId' => $defaultCategory?->id,
+        ]);
+    }
+
+    public function store(Request $request, SlugService $slugs, AuditLogger $audit): RedirectResponse
+    {
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:191'],
+            'excerpt' => ['nullable', 'string', 'max:500'],
+            'cover_image' => ['nullable', 'string', 'max:2048', 'regex:/^(https?:\/\/|\/(?!\/)).+$/i'],
+            'body_markdown' => ['nullable', 'string', 'max:200000'],
+            'categories' => ['nullable', 'array'],
+            'categories.*' => ['integer', 'exists:categories,id'],
+            'primary_category' => ['nullable', 'integer', 'exists:categories,id'],
+            'tags' => ['nullable', 'array'],
+            'tags.*' => ['integer', 'exists:tags,id'],
+            'series_id' => ['nullable', 'integer', 'exists:series,id'],
+            'series_position' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'comments_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        $article = DB::transaction(function () use ($request, $data, $slugs, $audit) {
+            $title = trim((string) ($data['title'] ?? ''));
+
+            $slugSource = trim((string) ($data['slug'] ?? '')) ?: $title;
+
+            $article = Article::create([
+                'author_id' => $request->user()->id,
+                'slug' => $slugs->make($slugSource),
+                'version_counter' => 0,
+            ]);
+
+            $article->draft()->create([
+                'title' => $title,
+                'excerpt' => $data['excerpt'] ?? null,
+                'cover_image' => $data['cover_image'] ?? null,
+                'body_markdown' => $data['body_markdown'] ?? '',
+                'revision' => 1,
+                'updated_by' => $request->user()->id,
+            ]);
+
+            if (! $request->has('categories')) {
+                $default = Category::query()->where('is_default', true)->first();
+
+                if ($default) {
+                    $request->merge([
+                        'categories' => [$default->id],
+                        'primary_category' => $default->id,
+                    ]);
+                }
+            }
+
+            $this->syncMeta($article, $request);
+
+            $audit->log($request->user(), 'article.created', $article);
+
+            return $article;
+        });
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', '草稿已创建。');
+    }
+
+    public function edit(Article $article): View
+    {
+        $this->authorizeArticle('update', $article);
+
+        $draft = $article->draft()->firstOrCreate([], [
+            'title' => '',
+            'excerpt' => '',
+            'body_markdown' => '',
+            'revision' => 1,
+        ]);
+
+        $article->load(['publishedVersion', 'categories', 'tags', 'series']);
+
+        return view('admin.articles.edit', [
+            'article' => $article,
+            'draft' => $draft,
+            'isNew' => false,
+            'categories' => Category::query()->orderBy('position')->orderBy('name')->get(),
+            'tags' => Tag::query()->orderBy('name')->get(),
+            'seriesList' => Series::query()->orderBy('position')->orderBy('name')->get(),
+            'selectedCategories' => $article->categories->pluck('id'),
+            'selectedTags' => $article->tags->pluck('id'),
+            'primaryCategoryId' => $article->categories->first(fn ($category) => (bool) $category->pivot->is_primary)?->id,
+        ]);
+    }
+
+    public function updateDraft(SaveDraftRequest $request, Article $article, DraftWriter $writer, SlugService $slugs): JsonResponse|RedirectResponse
+    {
+        $this->authorizeArticle('update', $article);
+
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
+        }
+
+        $draft = $article->draft()->firstOrFail();
+
+        try {
+            $revision = $writer->save(
+                $draft,
+                $request->integer('base_revision'),
+                $request->only(['title', 'excerpt', 'cover_image', 'body_markdown']),
+                $request->user(),
+            );
+        } catch (StaleDraftException $exception) {
+            return $this->conflict($request, $exception->draft);
+        }
+
+        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled'])) {
+            $this->syncMeta($article, $request);
+        }
+
+        $draft->refresh();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'revision' => $revision,
+                'slug' => $article->slug,
+                'saved_at' => $draft->updated_at?->toIso8601String(),
+            ]);
+        }
+
+        return back()->with('status', '草稿已保存。');
+    }
+
+    public function preview(Article $article, MarkdownRenderer $renderer): Response
+    {
+        $this->authorizeArticle('preview', $article);
+
+        $draft = $article->draft()->firstOrFail();
+
+        return response()
+            ->view('admin.articles.preview', [
+                'article' => $article,
+                'draft' => $draft,
+                'html' => $renderer->render($draft->body_markdown),
+            ])
+            ->header('X-Robots-Tag', 'noindex, nofollow')
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function publish(PublishRequest $request, Article $article, ArticlePublisher $publisher, DraftWriter $writer, SlugService $slugs): JsonResponse|RedirectResponse
+    {
+        $this->authorizeArticle('publish', $article);
+
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
+        }
+
+        $baseRevision = $request->integer('base_revision');
+
+        if ($request->hasAny(['title', 'excerpt', 'body_markdown'])) {
+            try {
+                $baseRevision = $writer->saveIfChanged(
+                    $article->draft()->firstOrFail(),
+                    $baseRevision,
+                    $request->only(['title', 'excerpt', 'cover_image', 'body_markdown']),
+                    $request->user(),
+                );
+            } catch (StaleDraftException $exception) {
+                return $this->conflict($request, $exception->draft);
+            }
+        }
+
+        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled'])) {
+            $this->syncMeta($article, $request);
+        }
+
+        try {
+            $version = $publisher->publish(
+                $article,
+                $baseRevision,
+                $request->user(),
+            );
+        } catch (StaleDraftException $exception) {
+            return $this->conflict($request, $exception->draft);
+        }
+
+        $article->refresh();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'version' => $version->version_no,
+                'url' => $article->publicUrl(),
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', $article->publicUrl()
+                ? '已发布。公开地址：'.$article->publicUrl()
+                : '已发布。');
+    }
+
+    public function versions(Article $article): View
+    {
+        $this->authorizeArticle('update', $article);
+
+        $versions = $article->versions()
+            ->with('creator')
+            ->latest('version_no')
+            ->get();
+
+        return view('admin.articles.versions', compact('article', 'versions'));
+    }
+
+    public function restoreVersion(Request $request, Article $article, ArticleVersion $version, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorizeArticle('restore', $article);
+
+        abort_unless($version->article_id === $article->id, 404);
+
+        $draft = $article->draft()->firstOrFail();
+
+        $draft->forceFill([
+            'title' => $version->title,
+            'excerpt' => $version->excerpt,
+            'cover_image' => $version->cover_image,
+            'body_markdown' => $version->body_markdown,
+            'revision' => $draft->revision + 1,
+            'updated_by' => $request->user()->id,
+        ])->save();
+
+        $audit->log($request->user(), 'article.version_restored', $article, [
+            'version_id' => $version->id,
+            'version_no' => $version->version_no,
+        ]);
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', '已把 v'.$version->version_no.' 复制到工作草稿；线上版本未变。');
+    }
+
+    private function syncMeta(Article $article, Request $request): void
+    {
+        if ($request->has('categories') || $request->has('primary_category')) {
+            $categoryIds = collect($request->input('categories', []))
+                ->map(fn ($id) => (int) $id)
+                ->filter()
+                ->unique()
+                ->values();
+
+            $primary = (int) $request->input('primary_category', 0);
+
+            if ($primary && ! $categoryIds->contains($primary)) {
+                $categoryIds->push($primary);
+            }
+
+            if ($categoryIds->isEmpty()) {
+                $default = Category::query()->where('is_default', true)->first();
+
+                if ($default) {
+                    $categoryIds->push($default->id);
+                    $primary = $default->id;
+                }
+            }
+
+            if ($primary === 0 || ! $categoryIds->contains($primary)) {
+                $primary = (int) $categoryIds->first();
+            }
+
+            $sync = $categoryIds
+                ->mapWithKeys(fn ($id) => [$id => ['is_primary' => (int) $id === $primary]])
+                ->all();
+
+            $article->categories()->sync($sync);
+        }
+
+        if ($request->has('tags')) {
+            $tagIds = collect($request->input('tags', []))
+                ->map(fn ($id) => (int) $id)
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            $article->tags()->sync($tagIds);
+        }
+
+        $updates = [];
+
+        if ($request->has('series_id')) {
+            $seriesId = $request->input('series_id');
+            $seriesPosition = $request->input('series_position');
+
+            $updates['series_id'] = $seriesId ?: null;
+            $updates['series_position'] = $seriesId && $seriesPosition !== null && $seriesPosition !== ''
+                ? (int) $seriesPosition
+                : null;
+        }
+
+        if ($request->has('comments_enabled')) {
+            $updates['comments_enabled'] = $request->boolean('comments_enabled');
+        }
+
+        if ($updates !== []) {
+            $article->forceFill($updates)->save();
+        }
+    }
+
+    private function conflict(Request $request, ArticleDraft $draft): JsonResponse|RedirectResponse
+    {
+        $payload = [
+            'message' => '草稿已在另一个窗口更新，请刷新后再保存。',
+            'revision' => $draft->revision,
+            'saved_at' => $draft->updated_at?->toIso8601String(),
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload, 409);
+        }
+
+        return back()
+            ->withErrors(['conflict' => $payload['message']])
+            ->withInput();
+    }
+}
