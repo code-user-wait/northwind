@@ -1,0 +1,8 @@
+{
+    "preset": "laravel",
+    "exclude": [
+        "livewire-audit",
+        "vendor",
+        "storage"
+    ]
+}
