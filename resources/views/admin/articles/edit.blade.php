@@ -1,0 +1,373 @@
+@extends('layouts.admin')
+
+@section('title', ($isNew ? '新建文章' : '编辑文章').' · '.config('app.name'))
+
+@section('admin-content')
+    <div class="editor-head">
+        <div>
+            <h1>{{ $isNew ? '新建文章' : '编辑文章' }}</h1>
+            <p>
+                @if ($isNew)
+                    先保存草稿，再预览和发布。
+                @else
+                    草稿改动不会影响线上版本，直到你点击“立即发布”。
+                @endif
+            </p>
+        </div>
+        <a class="btn btn-ghost" href="{{ route('admin.articles.index') }}">返回列表</a>
+    </div>
+
+    <form
+        id="article-form"
+        method="POST"
+        action="{{ $isNew ? route('admin.articles.store') : route('admin.articles.draft', $article) }}"
+        data-draft-url="{{ $isNew ? '' : route('admin.articles.draft', $article) }}"
+    >
+        @csrf
+        @if (! $isNew)
+            @method('PATCH')
+        @endif
+
+        <input type="hidden" name="base_revision" value="{{ old('base_revision', $draft->revision ?? 1) }}" id="base-revision">
+
+        <div id="conflict" class="conflict" hidden>
+            <strong>草稿已在另一个窗口更新。</strong>
+            为避免覆盖，请先复制当前内容，再刷新页面加载最新版本。
+            <a href="{{ url()->current() }}">刷新页面</a>
+        </div>
+
+        @if ($errors->any())
+            <div class="alert alert-error" role="alert">{{ $errors->first() }}</div>
+        @endif
+
+        <div class="editor-grid">
+            <div class="editor-main">
+                <input
+                    class="title-input"
+                    type="text"
+                    name="title"
+                    value="{{ old('title', $draft->title ?? '') }}"
+                    placeholder="文章标题"
+                    maxlength="255"
+                    aria-label="文章标题"
+                >
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="slug">固定链接</label>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="muted small">/posts/</span>
+                            <input
+                                id="slug"
+                                type="text"
+                                name="slug"
+                                value="{{ old('slug', $article->slug ?? '') }}"
+                                maxlength="191"
+                                placeholder="留空自动生成"
+                                @if ($article->isPublished()) readonly @endif
+                            >
+                        </div>
+                        <div class="hint">
+                            @if ($article->isPublished())
+                                已发布文章的固定链接不可修改。
+                            @else
+                                发布后不可修改；留空则按标题自动生成。
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="excerpt">摘要</label>
+                        <input id="excerpt" type="text" name="excerpt" value="{{ old('excerpt', $draft->excerpt ?? '') }}" maxlength="500" placeholder="留空自动截取正文">
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="cover_image">封面图 <span class="muted" style="font-weight: 400;">（可选）</span></label>
+                    <input id="cover_image" type="text" inputmode="url" name="cover_image" value="{{ old('cover_image', $draft->cover_image ?? '') }}" maxlength="2048" placeholder="https://example.com/cover.jpg">
+                    <div class="hint">填图片 URL，或使用站内路径如 <code>/covers/xxx.jpg</code>；留空则使用自动生成的渐变封面。</div>
+                    <div class="cover-preview" id="cover-preview" style="margin-top: 10px; {{ $draft->cover_image ? '' : 'display: none;' }}">
+                        <img id="cover-preview-image" src="{{ $draft->cover_image }}" alt="封面预览">
+                    </div>
+                </div>
+
+                <div>
+                    <div class="toolbar" aria-label="Markdown 工具栏">
+                        <button type="button" data-md="bold">粗体</button>
+                        <button type="button" data-md="h2">标题</button>
+                        <button type="button" data-md="quote">引用</button>
+                        <button type="button" data-md="link">链接</button>
+                        <button type="button" data-md="code">代码</button>
+                    </div>
+                    <label for="body-input" class="sr-only">正文 · Markdown</label>
+                    <textarea id="body-input" class="body-input" name="body_markdown" placeholder="## 从一个小标题开始…">{{ old('body_markdown', $draft->body_markdown ?? '') }}</textarea>
+                </div>
+            </div>
+
+            <aside class="editor-side">
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>发布</h2>
+                    </div>
+                    <p style="margin: 0 0 10px;">
+                        <span class="badge {{ $article->isPublished() ? 'badge--published' : 'badge--draft' }}">{{ $article->statusLabel() }}</span>
+                    </p>
+                    <div id="save-status" class="save-status" style="margin-bottom: 12px;">
+                        @if ($isNew) 尚未保存 @else 自动保存已开启 @endif
+                    </div>
+
+                    <div class="stack" style="gap: 8px;">
+                        <button class="btn btn-block" type="submit">保存草稿</button>
+
+                        @if (! $isNew)
+                            <button
+                                class="btn btn-primary btn-block"
+                                type="submit"
+                                formaction="{{ route('admin.articles.publish', $article) }}"
+                                formmethod="post"
+                            >立即发布</button>
+
+                            <div class="form-row" style="grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <a class="btn btn-sm" href="{{ route('admin.articles.preview', $article) }}" target="_blank" rel="noopener">预览</a>
+                                @if ($article->isPublished())
+                                    <a class="btn btn-sm" href="{{ $article->publicUrl() }}" target="_blank" rel="noopener">查看线上</a>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+
+                    @if (! $isNew)
+                        <p class="publish-note">
+                            修订 {{ $draft->revision }} · 线上版本 v{{ $article->publishedVersion?->version_no ?? '—' }}
+                            · <a href="{{ route('admin.articles.versions', $article) }}">历史版本</a>
+                        </p>
+                    @else
+                        <p class="publish-note">保存后会生成固定链接。</p>
+                    @endif
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>分类</h2>
+                    </div>
+                    <div class="check-list">
+                        @foreach ($categories as $category)
+                            <label>
+                                <input type="checkbox" name="categories[]" value="{{ $category->id }}" @checked($selectedCategories->contains($category->id))>
+                                {{ $category->name }}
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="form-field" style="margin: 12px 0 0;">
+                        <label for="primary_category">主分类</label>
+                        <select id="primary_category" name="primary_category">
+                            <option value="">自动选择</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}" @selected((int) old('primary_category', $primaryCategoryId) === $category->id)>
+                                    {{ $category->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>标签</h2>
+                    </div>
+                    <div class="check-list">
+                        @foreach ($tags as $tag)
+                            <label>
+                                <input type="checkbox" name="tags[]" value="{{ $tag->id }}" @checked($selectedTags->contains($tag->id))>
+                                {{ $tag->name }}
+                            </label>
+                        @endforeach
+                    </div>
+                    <p class="hint" style="margin-top: 10px;">在「标签」页新增标签后，这里会出现。</p>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>评论</h2>
+                    </div>
+                    <input type="hidden" name="comments_enabled" value="0">
+                    <label class="checkbox-row" style="margin-bottom: 0;">
+                        <input type="checkbox" name="comments_enabled" value="1" @checked($article->comments_enabled ?? true)>
+                        允许读者评论
+                    </label>
+                    <p class="hint" style="margin-top: 8px;">关闭后，已有评论也会隐藏。</p>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>专栏</h2>
+                    </div>
+                    <div class="form-field">
+                        <label for="series_id">所属专栏</label>
+                        <select id="series_id" name="series_id">
+                            <option value="">不属于专栏</option>
+                            @foreach ($seriesList as $series)
+                                <option value="{{ $series->id }}" @selected((int) old('series_id', $article->series_id) === $series->id)>
+                                    {{ $series->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-field" style="margin-bottom: 0;">
+                        <label for="series_position">专栏内顺序</label>
+                        <input id="series_position" type="number" name="series_position" min="0" max="9999" value="{{ old('series_position', $article->series_position) }}" placeholder="留空排在最后">
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </form>
+
+    @push('scripts')
+        <script>
+            (() => {
+                const form = document.getElementById('article-form');
+                if (!form) return;
+
+                const body = document.getElementById('body-input');
+                const revisionInput = document.getElementById('base-revision');
+                const revisionLabel = document.getElementById('revision-label');
+                const status = document.getElementById('save-status');
+                const conflict = document.getElementById('conflict');
+                const draftUrl = form.dataset.draftUrl;
+                const token = form.querySelector('input[name="_token"]')?.value;
+                const coverInput = document.getElementById('cover_image');
+                const coverPreview = document.getElementById('cover-preview');
+                const coverImage = document.getElementById('cover-preview-image');
+
+                let timer = null;
+                let dirty = false;
+                let saving = false;
+
+                const setStatus = (text, cls = '') => {
+                    status.textContent = text;
+                    status.className = 'save-status ' + cls;
+                };
+
+                const selected = (name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)]
+                    .map((input) => Number(input.value));
+
+                const payload = () => ({
+                    title: form.querySelector('input[name="title"]')?.value ?? '',
+                    slug: form.querySelector('input[name="slug"]')?.value ?? '',
+                    excerpt: form.querySelector('input[name="excerpt"]')?.value ?? '',
+                    cover_image: coverInput?.value ?? '',
+                    body_markdown: body?.value ?? '',
+                    categories: selected('categories[]'),
+                    primary_category: Number(form.querySelector('select[name="primary_category"]')?.value || 0),
+                    tags: selected('tags[]'),
+                    series_id: form.querySelector('select[name="series_id"]')?.value || '',
+                    series_position: form.querySelector('input[name="series_position"]')?.value || '',
+                    comments_enabled: form.querySelector('input[name="comments_enabled"][type="checkbox"]')?.checked ?? true,
+                    base_revision: Number(revisionInput?.value ?? 1),
+                });
+
+                const updateCoverPreview = () => {
+                    const url = coverInput?.value.trim();
+                    if (!url) {
+                        coverPreview.style.display = 'none';
+                        coverImage.removeAttribute('src');
+                        return;
+                    }
+                    coverImage.src = url;
+                    coverPreview.style.display = 'block';
+                };
+
+                coverInput?.addEventListener('input', updateCoverPreview);
+                updateCoverPreview();
+
+                const save = async () => {
+                    if (!draftUrl || !dirty || saving) return;
+                    saving = true;
+                    setStatus('保存中…');
+
+                    try {
+                        const response = await fetch(draftUrl, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': token ?? '',
+                            },
+                            body: JSON.stringify(payload()),
+                        });
+
+                        if (response.status === 409) {
+                            conflict.hidden = false;
+                            setStatus('另一窗口已更新，请刷新。', 'is-error');
+                            return;
+                        }
+
+                        if (response.status === 419) {
+                            setStatus('页面已过期，请刷新后重试。', 'is-error');
+                            return;
+                        }
+
+                        if (!response.ok) {
+                            setStatus('保存失败，请检查表单。', 'is-error');
+                            return;
+                        }
+
+                        const data = await response.json();
+                        revisionInput.value = data.revision;
+                        if (revisionLabel) revisionLabel.textContent = data.revision;
+                        const slugInput = form.querySelector('input[name="slug"]');
+                        if (slugInput && !slugInput.readOnly && data.slug) slugInput.value = data.slug;
+                        dirty = false;
+                        setStatus('已保存 ' + new Date(data.saved_at).toLocaleTimeString(), '');
+                    } catch (error) {
+                        setStatus('网络异常，草稿未保存。', 'is-error');
+                    } finally {
+                        saving = false;
+                    }
+                };
+
+                form.addEventListener('input', (event) => {
+                    if (!event.target.matches('input, textarea, select')) return;
+                    if (!draftUrl) return;
+                    dirty = true;
+                    setStatus('未保存', 'is-dirty');
+                    clearTimeout(timer);
+                    timer = setTimeout(save, 1800);
+                });
+
+                form.addEventListener('submit', () => {
+                    dirty = false;
+                });
+
+                window.addEventListener('beforeunload', (event) => {
+                    if (!dirty) return;
+                    event.preventDefault();
+                    event.returnValue = '';
+                });
+
+                const insert = (before, after = '') => {
+                    const start = body.selectionStart;
+                    const end = body.selectionEnd;
+                    const selectedText = body.value.slice(start, end) || '文本';
+                    body.value = body.value.slice(0, start) + before + selectedText + after + body.value.slice(end);
+                    body.focus();
+                    body.selectionStart = start + before.length;
+                    body.selectionEnd = start + before.length + selectedText.length;
+                    body.dispatchEvent(new Event('input', { bubbles: true }));
+                };
+
+                document.querySelectorAll('[data-md]').forEach((button) => {
+                    button.addEventListener('click', () => {
+                        switch (button.dataset.md) {
+                            case 'bold': insert('**', '**'); break;
+                            case 'h2': insert('## '); break;
+                            case 'quote': insert('> '); break;
+                            case 'link': insert('[', '](https://)'); break;
+                            case 'code': insert('\n```\n', '\n```\n'); break;
+                        }
+                    });
+                });
+            })();
+        </script>
+    @endpush
+@endsection
