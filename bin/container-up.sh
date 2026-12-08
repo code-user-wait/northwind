@@ -75,6 +75,14 @@ if ! container exec "$APP_CONTAINER" php -m 2>/dev/null | grep -qx 'pdo_mysql'; 
         'apk add --no-cache git unzip libzip-dev >/tmp/apk.log 2>&1 && docker-php-ext-install pdo_mysql zip >/tmp/ext.log 2>&1'
 fi
 
+if ! container exec "$APP_CONTAINER" php -m 2>/dev/null | grep -qx 'gd'; then
+    echo "Installing GD (JPEG, PNG, WebP)..."
+    container exec "$APP_CONTAINER" sh -lc \
+        'apk add --no-cache libpng-dev libjpeg-turbo-dev freetype-dev libwebp-dev >/tmp/gd-apk.log 2>&1 \
+        && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp >/tmp/gd-config.log 2>&1 \
+        && docker-php-ext-install gd >/tmp/gd-build.log 2>&1'
+fi
+
 if [ ! -f .tools/composer.phar ]; then
     mkdir -p .tools
     echo "Downloading Composer..."
