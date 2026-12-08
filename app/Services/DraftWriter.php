@@ -18,6 +18,7 @@ class DraftWriter
                 'title' => trim((string) ($data['title'] ?? '')),
                 'excerpt' => $this->nullableString($data['excerpt'] ?? null),
                 'cover_image' => $this->nullableString($data['cover_image'] ?? null),
+                'featured_media_id' => ($data['featured_media_id'] ?? null) ?: null,
                 'body_markdown' => (string) ($data['body_markdown'] ?? ''),
                 'revision' => DB::raw('revision + 1'),
                 'updated_by' => $user->id,
@@ -36,12 +37,14 @@ class DraftWriter
         $title = trim((string) ($data['title'] ?? ''));
         $excerpt = $this->nullableString($data['excerpt'] ?? null);
         $cover = $this->nullableString($data['cover_image'] ?? null);
+        $featuredMediaId = ($data['featured_media_id'] ?? null) ?: null;
         $body = (string) ($data['body_markdown'] ?? '');
 
         if (
             $title === trim((string) $draft->title)
             && $excerpt === $this->nullableString($draft->excerpt)
             && $cover === $this->nullableString($draft->cover_image)
+            && (int) $featuredMediaId === (int) $draft->featured_media_id
             && $body === (string) $draft->body_markdown
         ) {
             return $draft->revision;

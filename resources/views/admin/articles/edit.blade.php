@@ -84,10 +84,15 @@
 
                 <div class="form-field">
                     <label for="cover_image">封面图 <span class="muted" style="font-weight: 400;">（可选）</span></label>
-                    <input id="cover_image" type="text" inputmode="url" name="cover_image" value="{{ old('cover_image', $draft->cover_image ?? '') }}" maxlength="2048" placeholder="https://example.com/cover.jpg">
-                    <div class="hint">填图片 URL，或使用站内路径如 <code>/covers/xxx.jpg</code>；留空则使用自动生成的渐变封面。</div>
-                    <div class="cover-preview" id="cover-preview" style="margin-top: 10px; {{ $draft->cover_image ? '' : 'display: none;' }}">
-                        <img id="cover-preview-image" src="{{ $draft->cover_image }}" alt="封面预览">
+                    <input type="hidden" name="featured_media_id" id="featured-media-id" value="{{ old('featured_media_id', $draft->featured_media_id ?? '') }}">
+                    <div style="display: flex; gap: 8px;">
+                        <input id="cover_image" type="text" inputmode="url" name="cover_image" value="{{ old('cover_image', $draft->cover_image ?? '') }}" maxlength="2048" placeholder="https://example.com/cover.jpg">
+                        <button class="btn btn-sm" type="button" id="open-media-library">媒体库</button>
+                    </div>
+                    <div class="hint">填图片 URL、站内路径，或从媒体库选择；留空则使用自动生成的渐变封面。</div>
+                    @php($coverPreviewUrl = $draft->featuredMedia?->url ?: $draft->cover_image)
+                    <div class="cover-preview" id="cover-preview" style="margin-top: 10px; {{ $coverPreviewUrl ? '' : 'display: none;' }}">
+                        <img id="cover-preview-image" src="{{ $coverPreviewUrl }}" alt="封面预览">
                     </div>
                 </div>
 
@@ -188,6 +193,34 @@
 
                 <div class="panel">
                     <div class="panel-head">
+                        <h2>可见性</h2>
+                    </div>
+                    <div class="form-field">
+                        <label for="visibility">谁可以看</label>
+                        <select id="visibility" name="visibility">
+                            @foreach (['public' => '公开', 'unlisted' => '不列出（有链接可看）', 'password' => '密码保护', 'private' => '私有（仅作者/管理员）'] as $value => $label)
+                                <option value="{{ $value }}" @selected(old('visibility', $article->visibility ?? 'public') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div id="password-fields" style="display: none;">
+                        <div class="form-field">
+                            <label for="access_password">访问密码</label>
+                            <input id="access_password" type="password" name="access_password" minlength="6" maxlength="72" autocomplete="new-password" placeholder="{{ $article->access_password_hash ? '留空保持现有密码' : '至少 6 位' }}">
+                        </div>
+                        @if ($article->access_password_hash)
+                            <label class="checkbox-row">
+                                <input type="checkbox" name="clear_password" value="1">
+                                清除现有密码
+                            </label>
+                        @endif
+                        <p class="hint">密码保护不是内容加密；站点管理员仍可访问数据库内容。</p>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
                         <h2>评论</h2>
                     </div>
                     <input type="hidden" name="comments_enabled" value="0">
@@ -222,6 +255,29 @@
         </div>
     </form>
 
+    <dialog id="media-dialog" class="media-dialog" data-index-url="{{ route('admin.media.index') }}" data-upload-url="{{ route('admin.media.store') }}">
+        <div class="media-dialog__head">
+            <div>
+                <h2>媒体库</h2>
+                <p>上传后会压缩为 WebP；正文插入使用稳定媒体引用。</p>
+            </div>
+            <button class="icon-button" type="button" id="close-media-library" aria-label="关闭媒体库">
+                <x-icon name="close" :size="17" />
+            </button>
+        </div>
+
+        <form id="media-upload-form" class="media-upload" enctype="multipart/form-data">
+            @csrf
+            <label class="sr-only" for="media-file">选择图片</label>
+            <input id="media-file" type="file" name="image" accept="image/jpeg,image/png,image/webp" required>
+            <input type="text" name="alt" placeholder="alt 文本（可选）" maxlength="255">
+            <button class="btn btn-sm btn-primary" type="submit">上传</button>
+            <span id="media-upload-status" class="small muted" role="status"></span>
+        </form>
+
+        <div id="media-grid" class="media-grid" aria-live="polite"></div>
+    </dialog>
+
     @push('scripts')
         <script>
             (() => {
@@ -238,6 +294,19 @@
                 const coverInput = document.getElementById('cover_image');
                 const coverPreview = document.getElementById('cover-preview');
                 const coverImage = document.getElementById('cover-preview-image');
+                const visibility = document.getElementById('visibility');
+                const passwordFields = document.getElementById('password-fields');
+                const accessPassword = document.getElementById('access_password');
+                const clearPassword = form.querySelector('input[name="clear_password"]');
+
+                const syncPasswordFields = () => {
+                    if (passwordFields) {
+                        passwordFields.style.display = visibility?.value === 'password' ? 'block' : 'none';
+                    }
+                };
+
+                visibility?.addEventListener('change', syncPasswordFields);
+                syncPasswordFields();
 
                 let timer = null;
                 let dirty = false;
@@ -256,6 +325,7 @@
                     slug: form.querySelector('input[name="slug"]')?.value ?? '',
                     excerpt: form.querySelector('input[name="excerpt"]')?.value ?? '',
                     cover_image: coverInput?.value ?? '',
+                    featured_media_id: document.getElementById('featured-media-id')?.value || null,
                     body_markdown: body?.value ?? '',
                     categories: selected('categories[]'),
                     primary_category: Number(form.querySelector('select[name="primary_category"]')?.value || 0),
@@ -263,6 +333,9 @@
                     series_id: form.querySelector('select[name="series_id"]')?.value || '',
                     series_position: form.querySelector('input[name="series_position"]')?.value || '',
                     comments_enabled: form.querySelector('input[name="comments_enabled"][type="checkbox"]')?.checked ?? true,
+                    visibility: form.querySelector('select[name="visibility"]')?.value || 'public',
+                    access_password: form.querySelector('input[name="access_password"]')?.value || '',
+                    clear_password: form.querySelector('input[name="clear_password"]')?.checked || false,
                     base_revision: Number(revisionInput?.value ?? 1),
                 });
 
@@ -318,6 +391,12 @@
                         const slugInput = form.querySelector('input[name="slug"]');
                         if (slugInput && !slugInput.readOnly && data.slug) slugInput.value = data.slug;
                         dirty = false;
+                        if (accessPassword && accessPassword.value !== '') {
+                            accessPassword.value = '';
+                        }
+                        if (clearPassword) {
+                            clearPassword.checked = false;
+                        }
                         setStatus('已保存 ' + new Date(data.saved_at).toLocaleTimeString(), '');
                     } catch (error) {
                         setStatus('网络异常，草稿未保存。', 'is-error');
@@ -366,6 +445,122 @@
                             case 'code': insert('\n```\n', '\n```\n'); break;
                         }
                     });
+                });
+            })();
+        </script>
+        <script>
+            (() => {
+                const dialog = document.getElementById('media-dialog');
+                if (!dialog) return;
+
+                const openButton = document.getElementById('open-media-library');
+                const closeButton = document.getElementById('close-media-library');
+                const grid = document.getElementById('media-grid');
+                const form = document.getElementById('article-form');
+                const uploadForm = document.getElementById('media-upload-form');
+                const uploadStatus = document.getElementById('media-upload-status');
+                const body = document.getElementById('body-input');
+                const featuredInput = document.getElementById('featured-media-id');
+                const coverInput = document.getElementById('cover_image');
+                const coverPreview = document.getElementById('cover-preview');
+                const coverImage = document.getElementById('cover-preview-image');
+                const token = form?.querySelector('input[name="_token"]')?.value ?? '';
+
+                const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+                }[char]));
+
+                const markDirty = () => body.dispatchEvent(new Event('input', { bubbles: true }));
+
+                const load = async () => {
+                    grid.innerHTML = '<p class="small muted">加载中…</p>';
+                    const response = await fetch(dialog.dataset.indexUrl, {
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (!response.ok) {
+                        grid.innerHTML = '<p class="small muted">媒体库加载失败。</p>';
+                        return;
+                    }
+                    const data = await response.json();
+                    if (!data.data?.length) {
+                        grid.innerHTML = '<p class="small muted">还没有上传图片。</p>';
+                        return;
+                    }
+                    grid.innerHTML = data.data.map((item) => `
+                        <article class="media-card">
+                            <img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.alt || '')}" loading="lazy">
+                            <div class="media-card__body">
+                                <span>${item.width} × ${item.height}</span>
+                                <div class="media-card__actions">
+                                    <button type="button" class="btn btn-sm" data-insert="${escapeHtml(item.uuid)}" data-alt="${escapeHtml(item.alt || '')}">插入</button>
+                                    <button type="button" class="btn btn-sm btn-ghost" data-cover="${item.id}" data-url="${escapeHtml(item.url)}">设为封面</button>
+                                </div>
+                            </div>
+                        </article>
+                    `).join('');
+                };
+
+                const insertMedia = (uuid, alt) => {
+                    const start = body.selectionStart;
+                    const end = body.selectionEnd;
+                    const safeAlt = String(alt || '').replace(/\]/g, '');
+                    const markdown = `![${safeAlt}](media:${uuid})`;
+                    body.value = body.value.slice(0, start) + markdown + body.value.slice(end);
+                    body.focus();
+                    body.selectionStart = body.selectionEnd = start + markdown.length;
+                    body.dispatchEvent(new Event('input', { bubbles: true }));
+                    dialog.close();
+                };
+
+                openButton?.addEventListener('click', () => {
+                    dialog.showModal();
+                    load();
+                });
+
+                closeButton?.addEventListener('click', () => dialog.close());
+
+                uploadForm?.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    uploadStatus.textContent = '上传中…';
+                    const response = await fetch(dialog.dataset.uploadUrl, {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+                        body: new FormData(uploadForm),
+                    });
+
+                    if (!response.ok) {
+                        const data = await response.json().catch(() => ({}));
+                        uploadStatus.textContent = data.message || '上传失败，请检查文件。';
+                        return;
+                    }
+
+                    uploadForm.reset();
+                    uploadStatus.textContent = '已上传';
+                    load();
+                });
+
+                grid.addEventListener('click', (event) => {
+                    const insertButton = event.target.closest('[data-insert]');
+                    if (insertButton) {
+                        insertMedia(insertButton.dataset.insert, insertButton.dataset.alt);
+                        return;
+                    }
+
+                    const coverButton = event.target.closest('[data-cover]');
+                    if (coverButton) {
+                        featuredInput.value = coverButton.dataset.cover;
+                        coverInput.value = '';
+                        coverImage.src = coverButton.dataset.url;
+                        coverPreview.style.display = 'block';
+                        markDirty();
+                        dialog.close();
+                    }
+                });
+
+                coverInput?.addEventListener('input', () => {
+                    if (coverInput.value.trim() !== '') {
+                        featuredInput.value = '';
+                    }
                 });
             })();
         </script>

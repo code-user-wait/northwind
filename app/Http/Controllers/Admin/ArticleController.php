@@ -17,11 +17,14 @@ use App\Services\ArticlePublisher;
 use App\Services\AuditLogger;
 use App\Services\DraftWriter;
 use App\Services\MarkdownRenderer;
+use App\Services\MediaLibrary;
 use App\Services\SlugService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -68,13 +71,14 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function store(Request $request, SlugService $slugs, AuditLogger $audit): RedirectResponse
+    public function store(Request $request, SlugService $slugs, AuditLogger $audit, MediaLibrary $mediaLibrary): RedirectResponse
     {
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:191'],
             'excerpt' => ['nullable', 'string', 'max:500'],
             'cover_image' => ['nullable', 'string', 'max:2048', 'regex:/^(https?:\/\/|\/(?!\/)).+$/i'],
+            'featured_media_id' => ['nullable', 'integer', 'exists:media,id'],
             'body_markdown' => ['nullable', 'string', 'max:200000'],
             'categories' => ['nullable', 'array'],
             'categories.*' => ['integer', 'exists:categories,id'],
@@ -84,9 +88,12 @@ class ArticleController extends Controller
             'series_id' => ['nullable', 'integer', 'exists:series,id'],
             'series_position' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'comments_enabled' => ['nullable', 'boolean'],
+            'visibility' => ['nullable', 'in:public,unlisted,password,private'],
+            'access_password' => ['nullable', 'string', 'min:6', 'max:72'],
+            'clear_password' => ['nullable', 'boolean'],
         ]);
 
-        $article = DB::transaction(function () use ($request, $data, $slugs, $audit) {
+        $article = DB::transaction(function () use ($request, $data, $slugs, $audit, $mediaLibrary) {
             $title = trim((string) ($data['title'] ?? ''));
 
             $slugSource = trim((string) ($data['slug'] ?? '')) ?: $title;
@@ -101,6 +108,7 @@ class ArticleController extends Controller
                 'title' => $title,
                 'excerpt' => $data['excerpt'] ?? null,
                 'cover_image' => $data['cover_image'] ?? null,
+                'featured_media_id' => $data['featured_media_id'] ?? null,
                 'body_markdown' => $data['body_markdown'] ?? '',
                 'revision' => 1,
                 'updated_by' => $request->user()->id,
@@ -118,6 +126,7 @@ class ArticleController extends Controller
             }
 
             $this->syncMeta($article, $request);
+            $mediaLibrary->syncDraft($article->draft()->firstOrFail());
 
             $audit->log($request->user(), 'article.created', $article);
 
@@ -155,7 +164,7 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function updateDraft(SaveDraftRequest $request, Article $article, DraftWriter $writer, SlugService $slugs): JsonResponse|RedirectResponse
+    public function updateDraft(SaveDraftRequest $request, Article $article, DraftWriter $writer, SlugService $slugs, MediaLibrary $mediaLibrary): JsonResponse|RedirectResponse
     {
         $this->authorizeArticle('update', $article);
 
@@ -169,18 +178,19 @@ class ArticleController extends Controller
             $revision = $writer->save(
                 $draft,
                 $request->integer('base_revision'),
-                $request->only(['title', 'excerpt', 'cover_image', 'body_markdown']),
+                $request->only(['title', 'excerpt', 'cover_image', 'featured_media_id', 'body_markdown']),
                 $request->user(),
             );
         } catch (StaleDraftException $exception) {
             return $this->conflict($request, $exception->draft);
         }
 
-        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled'])) {
+        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
             $this->syncMeta($article, $request);
         }
 
         $draft->refresh();
+        $mediaLibrary->syncDraft($draft);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -219,12 +229,12 @@ class ArticleController extends Controller
 
         $baseRevision = $request->integer('base_revision');
 
-        if ($request->hasAny(['title', 'excerpt', 'body_markdown'])) {
+        if ($request->hasAny(['title', 'excerpt', 'body_markdown', 'featured_media_id'])) {
             try {
                 $baseRevision = $writer->saveIfChanged(
                     $article->draft()->firstOrFail(),
                     $baseRevision,
-                    $request->only(['title', 'excerpt', 'cover_image', 'body_markdown']),
+                    $request->only(['title', 'excerpt', 'cover_image', 'featured_media_id', 'body_markdown']),
                     $request->user(),
                 );
             } catch (StaleDraftException $exception) {
@@ -232,7 +242,7 @@ class ArticleController extends Controller
             }
         }
 
-        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled'])) {
+        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
             $this->syncMeta($article, $request);
         }
 
@@ -348,6 +358,37 @@ class ArticleController extends Controller
         }
 
         $updates = [];
+
+        if ($request->has('visibility')) {
+            $visibility = (string) $request->input('visibility', 'public');
+
+            if (! in_array($visibility, ['public', 'unlisted', 'password', 'private'], true)) {
+                throw ValidationException::withMessages(['visibility' => '无效的可见性。']);
+            }
+
+            $updates['visibility'] = $visibility;
+
+            if ($visibility !== 'password') {
+                $updates['access_password_hash'] = null;
+            }
+        }
+
+        if ($request->filled('access_password')) {
+            $updates['access_password_hash'] = Hash::make((string) $request->input('access_password'));
+        }
+
+        if ($request->boolean('clear_password')) {
+            $updates['access_password_hash'] = null;
+        }
+
+        $resultingVisibility = $updates['visibility'] ?? ($article->visibility ?? 'public');
+        $resultingHash = array_key_exists('access_password_hash', $updates)
+            ? $updates['access_password_hash']
+            : $article->access_password_hash;
+
+        if ($resultingVisibility === 'password' && ! $resultingHash) {
+            throw ValidationException::withMessages(['access_password' => '密码保护文章需要设置至少 6 位密码。']);
+        }
 
         if ($request->has('series_id')) {
             $seriesId = $request->input('series_id');

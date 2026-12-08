@@ -17,7 +17,7 @@ class PublicArticleResolver
         }
 
         return Article::query()
-            ->publiclyVisible()
+            ->accessiblePublished()
             ->with(['publishedVersion', 'author'])
             ->where('canonical_path', $normalized)
             ->first();

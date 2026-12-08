@@ -2,7 +2,7 @@
 
 @php
     $variant = $article->coverVariant();
-    $image = $version?->cover_image;
+    $image = $version?->featuredMedia?->url ?: $version?->cover_image;
     $label = $category?->name ?? 'Journal';
 @endphp
 

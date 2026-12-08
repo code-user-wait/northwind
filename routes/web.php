@@ -4,12 +4,15 @@ use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CommentController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\MediaController as AdminMediaController;
 use App\Http\Controllers\Admin\SeriesController;
 use App\Http\Controllers\Admin\TagController;
 use App\Http\Controllers\ArchiveController;
+use App\Http\Controllers\ArticleUnlockController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FeedController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\PublicCommentController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SitemapController;
@@ -23,9 +26,13 @@ Route::get('/series/{series:slug}', [ArchiveController::class, 'series'])->name(
 Route::get('/search', [SearchController::class, 'index'])->name('search');
 Route::get('/feed', [FeedController::class, 'index'])->name('feed');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+Route::get('/media/{media:uuid}', [MediaController::class, 'show'])->name('media.show');
 
 Route::post('/articles/{article}/comments', [PublicCommentController::class, 'store'])
     ->name('comments.store');
+
+Route::post('/posts/{article}/unlock', [ArticleUnlockController::class, 'store'])
+    ->name('article.unlock');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -51,6 +58,10 @@ Route::middleware(['auth', 'admin'])
         Route::get('/articles/{article}/versions', [ArticleController::class, 'versions'])->name('articles.versions');
         Route::post('/articles/{article}/versions/{version}/restore', [ArticleController::class, 'restoreVersion'])->name('articles.versions.restore');
         Route::match(['post', 'patch'], '/articles/{article}/publish', [ArticleController::class, 'publish'])->name('articles.publish');
+
+        Route::get('/media', [AdminMediaController::class, 'index'])->name('media.index');
+        Route::post('/media', [AdminMediaController::class, 'store'])->name('media.store');
+        Route::delete('/media/{media}', [AdminMediaController::class, 'destroy'])->name('media.destroy');
 
         Route::get('/comments', [CommentController::class, 'index'])->name('comments.index');
         Route::post('/comments/{comment}/approve', [CommentController::class, 'approve'])->name('comments.approve');

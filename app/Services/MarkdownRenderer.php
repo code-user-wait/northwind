@@ -35,9 +35,34 @@ class MarkdownRenderer
 
     public function render(string $markdown): string
     {
-        $html = $this->markdown->convert($markdown)->getContent();
+        $images = [];
 
-        return $this->purifier->purify($html);
+        $markdown = preg_replace_callback(
+            '/!\[([^\]]*)\]\(media:([0-9a-f-]{36})\)/i',
+            function (array $matches) use (&$images): string {
+                $token = 'MEDIA_PLACEHOLDER_'.count($images);
+                $images[$token] = [
+                    'uuid' => strtolower($matches[2]),
+                    'alt' => $matches[1],
+                ];
+
+                return $token;
+            },
+            $markdown,
+        );
+
+        $html = $this->markdown->convert($markdown)->getContent();
+        $html = $this->purifier->purify($html);
+
+        foreach ($images as $token => $image) {
+            $tag = '<img src="/media/'.htmlspecialchars($image['uuid'], ENT_QUOTES | ENT_HTML5, 'UTF-8')
+                .'" alt="'.htmlspecialchars($image['alt'], ENT_QUOTES | ENT_HTML5, 'UTF-8')
+                .'" loading="lazy" decoding="async">';
+
+            $html = str_replace($token, $tag, $html);
+        }
+
+        return $html;
     }
 
     public function version(): string

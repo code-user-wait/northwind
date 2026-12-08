@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Article;
 use App\Models\Category;
 use App\Models\Series;
+use App\Services\ArticleAccess;
 use App\Services\ArticleHtml;
 use App\Services\PathService;
 use App\Services\PublicArticleResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -52,7 +54,8 @@ class HomeController extends Controller
         PublicArticleResolver $resolver,
         PathService $paths,
         ArticleHtml $articleHtml,
-    ): View|RedirectResponse {
+        ArticleAccess $access,
+    ): View|RedirectResponse|Response {
         if (! $paths->isCanonicalInput($path)) {
             $target = url('/'.$paths->normalize($path));
             $query = $request->getQueryString();
@@ -63,6 +66,19 @@ class HomeController extends Controller
         $article = $resolver->find($path);
 
         abort_unless($article && $article->publishedVersion, 404);
+
+        if ($article->visibility === 'private') {
+            $user = $request->user();
+
+            abort_unless($user && ($user->isAdmin() || $article->author_id === $user->id), 404);
+        }
+
+        if ($article->visibility === 'password' && ! $access->isUnlocked($article)) {
+            return response()
+                ->view('public.password', compact('article'))
+                ->header('Cache-Control', 'no-store, private')
+                ->header('X-Robots-Tag', 'noindex, nofollow');
+        }
 
         $article->loadMissing(['categories', 'tags', 'series', 'approvedComments']);
 
@@ -117,7 +133,7 @@ class HomeController extends Controller
             }
         }
 
-        $comments = $article->comments_enabled
+        $comments = $article->comments_enabled && $article->visibility === 'public'
             ? $article->approvedComments()->get()
             : collect();
 

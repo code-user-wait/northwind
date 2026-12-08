@@ -5,6 +5,9 @@
 
 @push('head')
     <link rel="canonical" href="{{ url('/'.$article->canonical_path) }}">
+    @if ($article->visibility !== 'public')
+        <meta name="robots" content="noindex, nofollow">
+    @endif
 @endpush
 
 @section('content')

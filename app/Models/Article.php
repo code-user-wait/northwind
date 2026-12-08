@@ -23,12 +23,17 @@ class Article extends Model
         'scheduled_version_id',
         'scheduled_publish_at',
         'is_public',
+        'visibility',
         'published_at',
         'first_published_at',
         'version_counter',
         'comments_enabled',
         'series_id',
         'series_position',
+    ];
+
+    protected $hidden = [
+        'access_password_hash',
     ];
 
     protected function casts(): array
@@ -117,10 +122,32 @@ class Article extends Model
         return (int) (crc32((string) $this->slug) % 6) + 1;
     }
 
-    public function scopePubliclyVisible(Builder $query): Builder
+    public function scopeListedPublicly(Builder $query): Builder
     {
         return $query
             ->where('is_public', true)
+            ->where('visibility', 'public')
+            ->whereNotNull('published_version_id')
+            ->whereNull('deleted_at');
+    }
+
+    /**
+     * Kept for the existing listing queries: public, listed articles only.
+     */
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $this->scopeListedPublicly($query);
+    }
+
+    /**
+     * Published articles that may be reached by their direct URL. Private
+     * articles still require an explicit ownership check in the controller.
+     */
+    public function scopeAccessiblePublished(Builder $query): Builder
+    {
+        return $query
+            ->where('is_public', true)
+            ->whereIn('visibility', ['public', 'unlisted', 'password', 'private'])
             ->whereNotNull('published_version_id')
             ->whereNull('deleted_at');
     }
@@ -164,5 +191,20 @@ class Article extends Model
     public function primaryCategory(): ?Category
     {
         return $this->categories()->wherePivot('is_primary', true)->first();
+    }
+
+    public function isListedPublicly(): bool
+    {
+        return $this->is_public && $this->visibility === 'public' && $this->published_version_id !== null;
+    }
+
+    public function visibilityLabel(): string
+    {
+        return [
+            'public' => '公开',
+            'unlisted' => '不列出',
+            'password' => '密码保护',
+            'private' => '私有',
+        ][$this->visibility ?? 'public'] ?? '公开';
     }
 }

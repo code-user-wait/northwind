@@ -16,6 +16,7 @@ class ArticlePublisher
         private readonly MarkdownRenderer $renderer,
         private readonly PathService $paths,
         private readonly AuditLogger $audit,
+        private readonly MediaLibrary $media,
     ) {}
 
     public function publish(Article $article, int $baseRevision, User $actor): ArticleVersion
@@ -55,12 +56,18 @@ class ArticlePublisher
                 'title' => $title,
                 'excerpt' => $this->excerpt($draft->excerpt, $html),
                 'cover_image' => $draft->cover_image,
+                'featured_media_id' => $draft->featured_media_id,
                 'body_markdown' => $body,
                 'body_html' => $html,
                 'renderer_version' => $this->renderer->version(),
                 'created_by' => $actor->id,
                 'created_at' => now(),
             ]);
+
+            $this->media->syncVersion(
+                $version,
+                in_array($locked->visibility ?? 'public', ['public', 'unlisted'], true),
+            );
 
             $publishedAt = now();
 

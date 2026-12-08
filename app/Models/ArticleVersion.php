@@ -18,6 +18,7 @@ class ArticleVersion extends Model
         'title',
         'excerpt',
         'cover_image',
+        'featured_media_id',
         'body_markdown',
         'body_html',
         'renderer_version',
@@ -31,6 +32,11 @@ class ArticleVersion extends Model
             'version_no' => 'integer',
             'created_at' => 'datetime',
         ];
+    }
+
+    public function featuredMedia(): BelongsTo
+    {
+        return $this->belongsTo(Media::class, 'featured_media_id');
     }
 
     public function article(): BelongsTo

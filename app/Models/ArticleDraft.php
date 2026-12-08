@@ -15,6 +15,7 @@ class ArticleDraft extends Model
         'title',
         'excerpt',
         'cover_image',
+        'featured_media_id',
         'body_markdown',
         'revision',
         'published_revision',
@@ -27,6 +28,11 @@ class ArticleDraft extends Model
             'revision' => 'integer',
             'published_revision' => 'integer',
         ];
+    }
+
+    public function featuredMedia(): BelongsTo
+    {
+        return $this->belongsTo(Media::class, 'featured_media_id');
     }
 
     public function article(): BelongsTo

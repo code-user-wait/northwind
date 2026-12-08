@@ -42,6 +42,9 @@
                                     @if ($article->isPublished() && $article->draft && $article->draft->revision !== $article->draft->published_revision)
                                         <span class="badge badge--muted" style="margin-left: 6px;">草稿有改动</span>
                                     @endif
+                                    @if (($article->visibility ?? 'public') !== 'public')
+                                        <span class="badge badge--muted" style="margin-left: 6px;">{{ $article->visibilityLabel() }}</span>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge {{ $article->isPublished() ? 'badge--published' : 'badge--draft' }}">
