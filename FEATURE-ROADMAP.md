@@ -1,6 +1,7 @@
 # Feature roadmap: media, visibility, preview, maps
 
-Status: proposal. None of the features in this document are implemented yet.
+Status: **A (media) and B (visibility/password) are implemented.** C (signed
+preview) and D (map blocks) remain proposals.
 
 This document turns the previous discussion into an implementation order. The
 guiding rule is: **do not call a server-side password gate "encryption"**. A
@@ -11,16 +12,20 @@ database unreadable.
 
 | Phase | Feature | Priority |
 |---|---|---|
-| A | Media library and inline images | P0 |
-| B | Visibility: public / unlisted / password / private | P0 |
-| C | Signed preview links | P1 |
-| D | Structured map blocks | P2 |
+| A | Media library and inline images | P0 — implemented |
+| B | Visibility: public / unlisted / password / private | P0 — implemented |
+| C | Signed preview links | P1 — planned |
+| D | Structured map blocks | P2 — planned |
 
 Recommended order: **A → B → C → D**. Phase A establishes the private/public
 media boundary that Phase B depends on. Phase C is useful without B, but fits
 naturally after the access model exists.
 
 ## A. Media library and inline images
+
+Implemented in `app/Services/MediaStorage.php`, `MediaLibrary.php`,
+`MediaAccess.php`, `Admin\MediaController`, `MediaController`, and the editor
+media dialog.
 
 ### A1. Data model
 
@@ -120,6 +125,10 @@ Deletion:
 - HTML contains the resolved URL, not `media:uuid`.
 
 ## B. Visibility and password access
+
+Implemented with `articles.visibility`, `access_password_hash`, separate
+`listedPublicly`/`accessiblePublished` scopes, `ArticleAccess`, the password
+gate, and the editor visibility panel.
 
 ### B1. Four states
 

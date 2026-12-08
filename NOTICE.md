@@ -11,6 +11,7 @@ license for the exact version you deploy.
 | Laravel / Illuminate | MIT | https://laravel.com |
 | league/commonmark | BSD-3-Clause | Markdown rendering |
 | eZYang HTMLPurifier | LGPL-2.1-or-later | HTML sanitization |
+| Intervention Image | MIT | Server-side image decode/re-encode |
 | Symfony components | MIT | Used by Laravel |
 | PHP | PHP License 3.01 | https://www.php.net/license/ |
 | MariaDB | GPL-2.0 | Development database container; see upstream for distribution terms |

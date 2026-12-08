@@ -5,7 +5,7 @@
 1. **作者能安心修改已上线的文章**：线上版本、工作草稿、预约版本分开保存，改草稿不会影响读者。
 2. **读者能按顺序读完一套专栏**：分类、标签、专栏目录、上下篇和搜索围绕阅读设计。
 
-当前是**本地开发版本**：M1 发布主链路已经跑通，并提前落地了分类/标签/专栏、搜索、RSS/sitemap、评论审核、历史版本等部分 M2/M3 能力。尚未做图片上传、预约/撤下、作者邀请和备份恢复 UI。
+当前是**本地开发版本**：M1 发布主链路已经跑通，并提前落地了分类/标签/专栏、搜索、RSS/sitemap、评论审核、历史版本、媒体库和文章可见性。尚未做预约/撤下、签名预览、地图块、作者邀请和备份恢复 UI。
 
 ![首页](docs/screenshots/home.png)
 
@@ -56,7 +56,8 @@
 - 文章页：阅读进度、自动目录、阅读时长、作者卡、相关文章、标签、专栏上下篇。
 - 搜索 `/search?q=`，只搜索当前公开版本。
 - RSS `/feed`、sitemap `/sitemap.xml`，只包含公开文章。
-- 评论默认待审，通过后才显示；文章可关闭评论。
+- 文章可见性：公开、不列出、密码保护、私有；密码页解锁后按 Session 访问。
+- 评论默认待审，通过后才显示；非公开文章自动关闭评论。
 - 响应式布局，支持键盘焦点和 `prefers-reduced-motion`。
 
 ### 写作台
@@ -64,10 +65,12 @@
 - 仪表盘：已发布、草稿、待审评论、专栏数量，以及最近编辑和评论。
 - Markdown 编辑、工具栏、自动保存、修订号冲突提示、服务端预览。
 - 分类多选 + 主分类；标签；专栏和专栏内顺序。
-- 封面图支持图片 URL 或站内路径；留空使用 CSS 渐变封面。
+- 媒体库：上传、服务端重编码为 WebP、alt 文本；封面和正文图片都可从媒体库选择。
+- 封面图支持图片 URL、站内路径或媒体库；留空使用 CSS 渐变封面。
 - 发布时生成不可变版本，切换线上指针，写审计事件。
 - 历史版本可恢复为工作草稿，线上版本不变。
 - 分类、标签、专栏管理；评论通过/垃圾/删除。
+- 文章可见性设置；密码保护文章不会进入首页、搜索、RSS、sitemap 或相关推荐。
 - 登录限速、停用用户拒绝登录、Session 再生。
 
 ## 快速启动
@@ -122,17 +125,18 @@ container exec blog-app php artisan db:seed --class=DemoContentSeeder --force
 ```
 app/
   Console/Commands/       blog:install、blog:reset-password
-  Http/Controllers/       公开页、后台文章/分类/标签/专栏/评论
+  Http/Controllers/       公开页、媒体访问、密码解锁、后台文章/分类/标签/专栏/评论
   Http/Requests/          登录、草稿保存、发布
   Http/Middleware/        管理员校验、路径规范化、安全响应头
   Models/                 User、Article、Draft、Version、Category、Tag、Series、Comment
   Policies/               ArticlePolicy
-  Services/               Markdown 渲染/过滤、slug、路径、发布事务、草稿写入、TOC、审计
-database/migrations/      文章、版本、分类、标签、专栏、评论
+  Services/               Markdown 渲染/过滤、媒体存储与访问、可见性/密码、slug、路径、发布事务、草稿写入、TOC、审计
+database/migrations/      文章、版本、分类、标签、专栏、评论、媒体、可见性
 database/seeders/         DemoContentSeeder
 resources/views/          公开页、后台、组件、预览、错误页
 public/css/app.css        现代编辑风格主题
 public/covers/            Unsplash 演示封面（许可见 CREDITS.md）
+storage/app/private/media/ 原创媒体（不进入 docroot）
 tests/Feature/            发布、权限、冲突、XSS、登录限速、发现/评论/Feed
 bin/                      Apple container 脚本
 ```
@@ -182,9 +186,9 @@ WHERE article_id = ? AND revision = ?;
 ./bin/test.sh
 ```
 
-当前：**25 个测试、119 个断言通过**。测试使用 `blog_test` 数据库，不用 SQLite。
+当前：**34 个测试、172 个断言通过**。测试使用 `blog_test` 数据库，不用 SQLite。
 
-覆盖：发布后改草稿不影响线上、预览鉴权、自动保存冲突、XSS、登录限速、分类/标签归档、搜索只出公开版本、专栏顺序、评论审核、Feed/sitemap 不泄漏草稿、协议相对路径拒绝、安全响应头。
+覆盖：发布后改草稿不影响线上、预览鉴权、自动保存冲突、XSS、登录限速、分类/标签归档、搜索只出公开版本、专栏顺序、评论审核、Feed/sitemap 不泄漏草稿、协议相对路径拒绝、安全响应头、媒体上传/重编码/私有访问、密码门禁、unlisted/private 边界。
 
 依赖审计：
 
@@ -196,7 +200,7 @@ container exec blog-app sh -lc 'COMPOSER_HOME=/tmp/composer php /app/.tools/comp
 
 ## 尚未完成
 
-- 图片上传与私有媒体（当前封面只支持 URL / 站内路径）；实施计划见 [FEATURE-ROADMAP.md](FEATURE-ROADMAP.md)。
+- 签名预览链接、地图块；实施计划见 [FEATURE-ROADMAP.md](FEATURE-ROADMAP.md)。
 - 预约发布、撤下、固定链接预设切换与 301。
 - 作者邀请与作者隔离（`author` 角色已有，但后台目前只开放给管理员）。
 - 评论邮件通知、2FA、自服务密码重置。

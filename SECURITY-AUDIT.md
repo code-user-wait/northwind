@@ -1,7 +1,8 @@
 # Security audit — Northwind Blog (local build)
 
-Date: 2026-12-04  
-Scope: current working tree, local Apple-container deployment, public site, admin, comments, search, RSS/sitemap, article publishing.  
+Date: 2026-12-08
+
+Scope: current working tree, local Apple-container deployment, public site, admin, comments, search, RSS/sitemap, article publishing, media upload, visibility/password access.
 Method: code review, route inspection, HTTP smoke tests, Laravel feature tests, `composer audit`.
 
 ## Verdict
@@ -32,8 +33,9 @@ There is no SPA, no separate API application, no token-based frontend, and no CO
 | 8 | **Low** | Cover image accepted protocol-relative URLs (`//host/...`) in addition to http(s) and site-local paths. | **Fixed.** Validation now allows `https://`, `http://`, or a single `/...` path, not `//...`. |
 | 9 | **Low** | No `TrustHosts` / host-header hardening; absolute URLs depend on `APP_URL` and the incoming Host header. | **Open.** Low risk locally; configure trusted hosts/proxies before production. |
 | 10 | **Low** | No self-service password reset, 2FA, security audit trail viewer, or tested backup/restore flow. | **Open.** Planned for M4; backup is a launch blocker. |
-| 11 | **Info** | No file-upload endpoint yet. | **No upload/RCE surface in this build.** When media upload is added, enforce decode/re-encode, size limits, UUID names and non-executable storage. |
+| 11 | **Info** | Media upload endpoint now exists. | **Implemented with controls:** MIME/image validation, 10 MB and 30 MP limits, server-side decode and WebP re-encode, no SVG, UUID filenames, private originals outside the docroot, reference-based deletion and access checks. No malware scanner yet. |
 | 12 | **Info** | `/.env`, `/storage/logs/...`, `/vendor/...`, `/composer.json` are not web-accessible. | **Verified 404** through the current server. |
+| 13 | **Info** | Password protection is access control, not encryption. | **Implemented:** Argon2id/bcrypt hash, per-article/IP rate limit, 30-minute session unlock, fingerprint invalidation on password change, noindex/no-store, excluded from discovery, private media access. Database administrators can still read content. |
 
 ## Positive controls
 
@@ -41,13 +43,14 @@ There is no SPA, no separate API application, no token-based frontend, and no CO
 - Session regeneration on login; logout invalidates the session.
 - Login throttling with generic error messages; disabled users rejected.
 - `ArticlePolicy` on article/draft/version/preview/restore actions; admin middleware on admin routes.
-- Single public read scope: `publiclyVisible()`; drafts, scheduled and unpublished content are not in archives, search, RSS or sitemap.
-- Markdown rendered through CommonMark + HTMLPurifier; raw HTML stripped; links restricted to http/https/mailto.
+- Split read scopes: `listedPublicly()` for discovery and `accessiblePublished()` for direct URLs; unlisted/password/private articles stay out of archives, search, RSS and sitemap.
+- Markdown rendered through CommonMark + HTMLPurifier; raw HTML stripped; links restricted to http/https/mailto; `media:uuid` references resolve through an access-checked media route.
 - Previews are authenticated, `noindex`, `no-store`.
 - Comments are plain text, escaped, moderated by default, rate-limited and honeypot-protected.
 - Publish transaction with row lock, immutable snapshots and audit events.
 - `composer audit`: no known dependency advisories at audit time.
-- Feature tests cover: publish isolation, stale draft 409, preview auth, XSS, login throttle, archive/search/feed leakage, comment moderation, version restore.
+- Media originals are private; public derivatives are served only while referenced by a public/unlisted version; password/private media requires author/admin or an unlocked session.
+- Feature tests cover: publish isolation, stale draft 409, preview auth, XSS, login throttle, archive/search/feed leakage, comment moderation, version restore, media isolation, password gates and visibility boundaries.
 
 ## Deployment blockers (before any public URL)
 
@@ -58,7 +61,7 @@ There is no SPA, no separate API application, no token-based frontend, and no CO
 5. Add `TrustHosts`, configure `APP_URL`, and set a real mail/password-reset policy.
 6. Add a full CSP with nonces (or a documented, tested policy).
 7. Implement and rehearse backup/restore; verify media + DB + `APP_KEY`.
-8. If media upload is added: private originals, server-side re-encode, limits, no SVG, non-executable storage.
+8. Media: add a malware/image scanner if untrusted authors are invited; back up `storage/app/private/media` together with the database; keep originals non-executable.
 
 ## How to verify the fixes
 
