@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Exceptions\StaleDraftException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PublishRequest;
+use App\Http\Requests\ScheduleRequest;
 use App\Http\Requests\SaveDraftRequest;
 use App\Models\Article;
 use App\Models\ArticleDraft;
@@ -19,6 +20,7 @@ use App\Services\DraftWriter;
 use App\Services\MarkdownRenderer;
 use App\Services\MediaLibrary;
 use App\Services\SlugService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -291,6 +293,69 @@ class ArticleController extends Controller
         return redirect()
             ->route('admin.articles.edit', $article)
             ->with('status', '已撤下。读者打开原链接会看到 404，重新发布即可恢复。');
+    }
+
+    public function schedule(ScheduleRequest $request, Article $article, ArticlePublisher $publisher, DraftWriter $writer, SlugService $slugs): RedirectResponse
+    {
+        $this->authorizeArticle('schedule', $article);
+
+        $publishAt = CarbonImmutable::parse(
+            (string) $request->input('publish_at'),
+            config('blog.timezone'),
+        );
+
+        if ($publishAt->isPast()) {
+            throw ValidationException::withMessages([
+                'publish_at' => '预约时间必须晚于现在。',
+            ]);
+        }
+
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
+        }
+
+        $baseRevision = $request->integer('base_revision');
+
+        if ($request->hasAny(['title', 'excerpt', 'body_markdown', 'featured_media_id'])) {
+            try {
+                $baseRevision = $writer->saveIfChanged(
+                    $article->draft()->firstOrFail(),
+                    $baseRevision,
+                    $request->only(['title', 'excerpt', 'cover_image', 'featured_media_id', 'body_markdown']),
+                    $request->user(),
+                );
+            } catch (StaleDraftException $exception) {
+                return $this->conflict($request, $exception->draft);
+            }
+        }
+
+        if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
+            $this->syncMeta($article, $request);
+        }
+
+        try {
+            $version = $publisher->schedule($article, $baseRevision, $publishAt, $request->user());
+        } catch (StaleDraftException $exception) {
+            return $this->conflict($request, $exception->draft);
+        }
+
+        $article->refresh();
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', '已预约 v'.$version->version_no.'，将于 '
+                .$publishAt->timezone(config('blog.timezone'))->format('Y-m-d H:i').' 自动发布。');
+    }
+
+    public function cancelSchedule(Request $request, Article $article, ArticlePublisher $publisher): RedirectResponse
+    {
+        $this->authorizeArticle('schedule', $article);
+
+        $cancelled = $publisher->cancelSchedule($article, $request->user());
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', $cancelled ? '已取消预约。' : '这篇文章没有待发布的预约。');
     }
 
     public function versions(Article $article): View

@@ -142,6 +142,40 @@
                     </div>
 
                     @if (! $isNew)
+                        <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,.08);">
+                            <p class="publish-note" style="margin: 0 0 8px; font-weight: 600;">预约发布</p>
+
+                            @if ($article->scheduled_version_id)
+                                <p class="publish-note" style="margin: 0 0 8px;">
+                                    已预约 v{{ $article->scheduledVersion?->version_no }}
+                                    · {{ $article->scheduled_publish_at?->timezone(config('blog.timezone'))->format('Y-m-d H:i') }}
+                                </p>
+                                <button
+                                    class="btn btn-sm"
+                                    type="submit"
+                                    formaction="{{ route('admin.articles.schedule.cancel', $article) }}"
+                                    formmethod="post"
+                                    formnovalidate
+                                >取消预约</button>
+                            @else
+                                <div class="form-field" style="margin: 0 0 8px;">
+                                    <label for="publish_at">发布时间</label>
+                                    <input id="publish_at" type="datetime-local" name="publish_at">
+                                </div>
+                                <button
+                                    class="btn btn-sm"
+                                    type="submit"
+                                    formaction="{{ route('admin.articles.schedule', $article) }}"
+                                    formmethod="post"
+                                >预约发布</button>
+                                <p class="publish-note" style="margin: 8px 0 0;">
+                                    到点后由 <code>blog:publish-scheduled</code> 自动发布，线上版本在此之前不变。
+                                </p>
+                            @endif
+                        </div>
+                    @endif
+
+                    @if (! $isNew)
                         <p class="publish-note">
                             修订 {{ $draft->revision }} · 线上版本 v{{ $article->publishedVersion?->version_no ?? '—' }}
                             · <a href="{{ route('admin.articles.versions', $article) }}">历史版本</a>

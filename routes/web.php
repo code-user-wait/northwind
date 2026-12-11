@@ -64,6 +64,8 @@ Route::middleware(['auth', 'writer'])
         Route::post('/articles/{article}/versions/{version}/restore', [ArticleController::class, 'restoreVersion'])->name('articles.versions.restore');
         Route::match(['post', 'patch'], '/articles/{article}/publish', [ArticleController::class, 'publish'])->name('articles.publish');
         Route::post('/articles/{article}/unpublish', [ArticleController::class, 'unpublish'])->name('articles.unpublish');
+        Route::match(['post', 'patch'], '/articles/{article}/schedule', [ArticleController::class, 'schedule'])->name('articles.schedule');
+        Route::match(['post', 'patch'], '/articles/{article}/schedule/cancel', [ArticleController::class, 'cancelSchedule'])->name('articles.schedule.cancel');
 
         Route::get('/media', [AdminMediaController::class, 'index'])->name('media.index');
         Route::post('/media', [AdminMediaController::class, 'store'])->name('media.store');
