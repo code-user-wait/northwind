@@ -2,17 +2,20 @@
 
 namespace App\Services;
 
+use Highlight\Highlighter;
 use HTMLPurifier;
 use HTMLPurifier_Config;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 
 class MarkdownRenderer
 {
-    public const VERSION = 'm1-commonmark-purifier-1';
+    public const VERSION = 'm2-commonmark-purifier-hljs-1';
 
     private GithubFlavoredMarkdownConverter $markdown;
 
     private HTMLPurifier $purifier;
+
+    private Highlighter $highlighter;
 
     public function __construct()
     {
@@ -31,11 +34,14 @@ class MarkdownRenderer
         $config->set('AutoFormat.RemoveEmpty', true);
 
         $this->purifier = new HTMLPurifier($config);
+
+        $this->highlighter = new Highlighter;
     }
 
     public function render(string $markdown): string
     {
         $images = [];
+        $blocks = [];
 
         $markdown = preg_replace_callback(
             '/!\[([^\]]*)\]\(media:([0-9a-f-]{36})\)/i',
@@ -52,6 +58,24 @@ class MarkdownRenderer
         );
 
         $html = $this->markdown->convert($markdown)->getContent();
+
+        // Code blocks are lifted out before purification: the purifier strips
+        // the `class="language-x"` attribute and every span the highlighter
+        // needs, so the spans are injected afterwards, like media images.
+        $html = preg_replace_callback(
+            '/<pre><code class="language-([A-Za-z0-9_+#.-]+)">(.*?)<\/code><\/pre>/s',
+            function (array $matches) use (&$blocks): string {
+                $token = 'CODEBLOCKPLACEHOLDER'.count($blocks);
+                $blocks[$token] = [
+                    'language' => strtolower($matches[1]),
+                    'code' => html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                ];
+
+                return '<pre><code>'.$token.'</code></pre>';
+            },
+            $html,
+        );
+
         $html = $this->purifier->purify($html);
 
         foreach ($images as $token => $image) {
@@ -62,11 +86,34 @@ class MarkdownRenderer
             $html = str_replace($token, $tag, $html);
         }
 
+        foreach ($blocks as $token => $block) {
+            $html = str_replace($token, $this->highlight($block['language'], $block['code']), $html);
+        }
+
         return $html;
     }
 
     public function version(): string
     {
         return self::VERSION;
+    }
+
+    /**
+     * Highlight one block. Unknown languages and empty blocks fall back to
+     * escaped plain text so a bad fence never breaks the page.
+     */
+    private function highlight(string $language, string $code): string
+    {
+        $code = rtrim($code, "\n");
+
+        if ($code === '') {
+            return '';
+        }
+
+        try {
+            return $this->highlighter->highlight($language, $code)->value;
+        } catch (\DomainException) {
+            return htmlspecialchars($code, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
     }
 }
