@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\MediaController as AdminMediaController;
 use App\Http\Controllers\Admin\SeriesController;
 use App\Http\Controllers\Admin\TagController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\ArticleUnlockController;
 use App\Http\Controllers\AuthController;
@@ -43,7 +44,11 @@ Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
 
-Route::middleware(['auth', 'admin'])
+/*
+ * Writers: admins and invited authors. Every list below must be scoped to the
+ * signed-in user unless they are an admin.
+ */
+Route::middleware(['auth', 'writer'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -58,6 +63,7 @@ Route::middleware(['auth', 'admin'])
         Route::get('/articles/{article}/versions', [ArticleController::class, 'versions'])->name('articles.versions');
         Route::post('/articles/{article}/versions/{version}/restore', [ArticleController::class, 'restoreVersion'])->name('articles.versions.restore');
         Route::match(['post', 'patch'], '/articles/{article}/publish', [ArticleController::class, 'publish'])->name('articles.publish');
+        Route::post('/articles/{article}/unpublish', [ArticleController::class, 'unpublish'])->name('articles.unpublish');
 
         Route::get('/media', [AdminMediaController::class, 'index'])->name('media.index');
         Route::post('/media', [AdminMediaController::class, 'store'])->name('media.store');
@@ -67,6 +73,18 @@ Route::middleware(['auth', 'admin'])
         Route::post('/comments/{comment}/approve', [CommentController::class, 'approve'])->name('comments.approve');
         Route::post('/comments/{comment}/spam', [CommentController::class, 'spam'])->name('comments.spam');
         Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
+    });
+
+/*
+ * Admin-only: site organization and accounts.
+ */
+Route::middleware(['auth', 'admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::patch('/users/{user}', [UserController::class, 'update'])->name('users.update');
 
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');

@@ -32,12 +32,16 @@ class ArticleController extends Controller
 {
     public function index(): View
     {
+        $user = request()->user();
+
         $articles = Article::query()
+            ->when(! $user->isAdmin(), fn ($query) => $query->ownedBy($user))
             ->with(['author', 'draft', 'publishedVersion'])
             ->latest('updated_at')
             ->paginate(12);
 
         $audits = AuditEvent::query()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('actor_id', $user->id))
             ->with('actor')
             ->latest('id')
             ->limit(8)
@@ -270,6 +274,23 @@ class ArticleController extends Controller
             ->with('status', $article->publicUrl()
                 ? '已发布。公开地址：'.$article->publicUrl()
                 : '已发布。');
+    }
+
+    public function unpublish(Request $request, Article $article, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorizeArticle('unpublish', $article);
+
+        abort_unless($article->isPublished(), 404);
+
+        $article->forceFill(['is_public' => false])->save();
+
+        $audit->log($request->user(), 'article.unpublished', $article, [
+            'version_id' => $article->published_version_id,
+        ]);
+
+        return redirect()
+            ->route('admin.articles.edit', $article)
+            ->with('status', '已撤下。读者打开原链接会看到 404，重新发布即可恢复。');
     }
 
     public function versions(Article $article): View

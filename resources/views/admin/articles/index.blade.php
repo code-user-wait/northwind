@@ -59,6 +59,10 @@
                                         <a href="{{ route('admin.articles.preview', $article) }}" target="_blank" rel="noopener">预览</a>
                                         @if ($article->isPublished())
                                             <a href="{{ $article->publicUrl() }}" target="_blank" rel="noopener">查看</a>
+                                            <form method="POST" action="{{ route('admin.articles.unpublish', $article) }}" onsubmit="return confirm('撤下后读者打开链接会看到 404，确定吗？');">
+                                                @csrf
+                                                <button class="link-button" type="submit">撤下</button>
+                                            </form>
                                         @endif
                                     </div>
                                 </td>

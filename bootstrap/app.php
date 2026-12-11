@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureUserCanAccessAdmin;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\NormalizeTrailingSlash;
 use App\Http\Middleware\SecurityHeaders;
@@ -18,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
+            'writer' => EnsureUserCanAccessAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

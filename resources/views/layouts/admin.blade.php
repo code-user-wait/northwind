@@ -11,7 +11,16 @@
 <body>
     <a class="skip-link" href="#admin-main">跳到内容</a>
 
-    @php($pendingComments = \App\Models\Comment::query()->where('status', 'pending')->count())
+    @php
+        $deskUser = auth()->user();
+        $pendingComments = \App\Models\Comment::query()
+            ->where('status', 'pending')
+            ->when(! $deskUser->isAdmin(), fn ($query) => $query->whereHas(
+                'article',
+                fn ($articleQuery) => $articleQuery->where('author_id', $deskUser->id)
+            ))
+            ->count();
+    @endphp
 
     <div class="admin-shell">
         <aside class="admin-sidebar">
@@ -36,19 +45,27 @@
                     @endif
                 </a>
 
-                <span class="admin-nav__label">组织</span>
-                <a href="{{ route('admin.categories.index') }}" class="{{ request()->routeIs('admin.categories.*') ? 'is-active' : '' }}">
-                    <x-icon name="folder" :size="16" /> 分类
-                </a>
-                <a href="{{ route('admin.tags.index') }}" class="{{ request()->routeIs('admin.tags.*') ? 'is-active' : '' }}">
-                    <x-icon name="tag" :size="16" /> 标签
-                </a>
-                <a href="{{ route('admin.series.index') }}" class="{{ request()->routeIs('admin.series.*') ? 'is-active' : '' }}">
-                    <x-icon name="layers" :size="16" /> 专栏
-                </a>
+                @if ($deskUser->isAdmin())
+                    <span class="admin-nav__label">组织</span>
+                    <a href="{{ route('admin.categories.index') }}" class="{{ request()->routeIs('admin.categories.*') ? 'is-active' : '' }}">
+                        <x-icon name="folder" :size="16" /> 分类
+                    </a>
+                    <a href="{{ route('admin.tags.index') }}" class="{{ request()->routeIs('admin.tags.*') ? 'is-active' : '' }}">
+                        <x-icon name="tag" :size="16" /> 标签
+                    </a>
+                    <a href="{{ route('admin.series.index') }}" class="{{ request()->routeIs('admin.series.*') ? 'is-active' : '' }}">
+                        <x-icon name="layers" :size="16" /> 专栏
+                    </a>
+
+                    <span class="admin-nav__label">账号</span>
+                    <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}">
+                        <x-icon name="user" :size="16" /> 作者
+                    </a>
+                @endif
             </nav>
 
             <div class="admin-sidebar__foot">
+                <span class="small muted">{{ $deskUser->name }} · {{ $deskUser->displayRole() }}</span>
                 <a href="{{ route('home') }}" target="_blank" rel="noopener">查看站点 <x-icon name="external" :size="13" /></a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

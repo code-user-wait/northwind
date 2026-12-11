@@ -46,8 +46,31 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function isAuthor(): bool
+    {
+        return $this->role === 'author';
+    }
+
+    /**
+     * Admins and authors may both use the desk. Everything they can *see*
+     * beyond that is decided per-query, not here.
+     */
+    public function canAccessAdmin(): bool
+    {
+        return $this->isAdmin() || $this->isAuthor();
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    public function displayRole(): string
+    {
+        return match ($this->role) {
+            'admin' => '管理员',
+            'author' => '作者',
+            default => (string) $this->role,
+        };
     }
 }

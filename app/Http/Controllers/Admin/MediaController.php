@@ -11,10 +11,13 @@ use Illuminate\Http\Request;
 
 class MediaController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $media = Media::query()
             ->whereNull('deleted_at')
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('uploader_id', $user->id))
             ->latest()
             ->limit(80)
             ->get()
@@ -55,13 +58,17 @@ class MediaController extends Controller
 
     public function destroy(Request $request, Media $media, MediaStorage $storage, AuditLogger $audit): JsonResponse
     {
+        $user = $request->user();
+
+        abort_unless($user->isAdmin() || $media->uploader_id === $user->id, 404);
+
         if ($media->usages()->exists()) {
             return response()->json([
                 'message' => '这张图片仍被草稿或历史版本引用，先移除引用再删除。',
             ], 422);
         }
 
-        $audit->log($request->user(), 'media.deleted', $media);
+        $audit->log($user, 'media.deleted', $media);
         $storage->deleteFiles($media);
         $media->delete();
 
