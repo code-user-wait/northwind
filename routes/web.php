@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CommentController;
@@ -53,6 +54,9 @@ Route::middleware(['auth', 'writer'])
     ->name('admin.')
     ->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+        Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password');
 
         Route::get('/articles', [ArticleController::class, 'index'])->name('articles.index');
         Route::get('/articles/create', [ArticleController::class, 'create'])->name('articles.create');

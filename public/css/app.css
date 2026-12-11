@@ -1678,3 +1678,16 @@ img { max-width: 100%; display: block; }
     .media-upload input[type="file"] { max-width: 100%; }
     .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 16px 18px; max-height: 48vh; }
 }
+
+/* Account settings */
+.account-meta { margin: 0; display: grid; gap: 10px; }
+.account-meta > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed rgba(0, 0, 0, .08);
+}
+.account-meta dt { color: var(--faint); font-size: .72rem; }
+.account-meta dd { margin: 0; font-weight: 500; }
+.form-error { margin: 6px 0 0; color: #b42318; font-size: .72rem; }

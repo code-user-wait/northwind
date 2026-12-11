@@ -66,6 +66,7 @@
 
             <div class="admin-sidebar__foot">
                 <span class="small muted">{{ $deskUser->name }} · {{ $deskUser->displayRole() }}</span>
+                <a href="{{ route('admin.account.show') }}">账号设置</a>
                 <a href="{{ route('home') }}" target="_blank" rel="noopener">查看站点 <x-icon name="external" :size="13" /></a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
