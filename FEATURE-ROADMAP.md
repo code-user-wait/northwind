@@ -1,7 +1,7 @@
 # Feature roadmap: media, visibility, preview, maps
 
-Status: **A (media) and B (visibility/password) are implemented.** C (signed
-preview) and D (map blocks) remain proposals.
+Status: **A (media), B (visibility/password) and C (signed preview) are
+implemented.** D (map blocks) remains a proposal.
 
 This document turns the previous discussion into an implementation order. The
 guiding rule is: **do not call a server-side password gate "encryption"**. A
@@ -14,7 +14,7 @@ database unreadable.
 |---|---|---|
 | A | Media library and inline images | P0 — implemented |
 | B | Visibility: public / unlisted / password / private | P0 — implemented |
-| C | Signed preview links | P1 — planned |
+| C | Signed preview links | P1 — implemented |
 | D | Structured map blocks | P2 — planned |
 
 Recommended order: **A → B → C → D**. Phase A establishes the private/public
@@ -217,6 +217,14 @@ Autosave must not re-hash an empty password field on every request.
 - comments are closed for non-public articles.
 
 ## C. Signed preview links
+
+Implemented in `app/Services/PreviewTokens.php`, `PreviewController`,
+`Admin\PreviewTokenController`, the `preview_tokens` table, and the
+"分享预览" panel on the article editor. A token is bound to either the working
+draft or one immutable version at issue time, so there is no `/v/{version}`
+sub-route: the link always shows exactly what was shared. Media access is
+granted through a session grant written by the preview page, not by signing
+every image URL.
 
 Table:
 
