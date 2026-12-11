@@ -167,6 +167,8 @@ class ArticleController extends Controller
             'selectedCategories' => $article->categories->pluck('id'),
             'selectedTags' => $article->tags->pluck('id'),
             'primaryCategoryId' => $article->categories->first(fn ($category) => (bool) $category->pivot->is_primary)?->id,
+            'previewTokens' => $article->previewTokens()->active()->with('version')->latest('id')->get(),
+            'previewVersions' => $article->versions()->latest('version_no')->get(),
         ]);
     }
 

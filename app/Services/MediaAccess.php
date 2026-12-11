@@ -51,6 +51,51 @@ class MediaAccess
             ->exists();
     }
 
+    /**
+     * A visitor holding a valid preview link may see the images referenced by
+     * the exact draft or version that link points at - nothing else.
+     */
+    public function visibleThroughPreviewSession(Media $media): bool
+    {
+        $grants = session(PreviewTokens::SESSION_KEY, []);
+
+        if (! is_array($grants) || $grants === []) {
+            return false;
+        }
+
+        $now = now()->timestamp;
+        $owners = [];
+
+        foreach ($grants as $owner => $expiresAt) {
+            if (! is_string($owner) || ! is_numeric($expiresAt) || (int) $expiresAt < $now) {
+                continue;
+            }
+
+            [$type, $id] = array_pad(explode(':', $owner, 2), 2, null);
+
+            if (! in_array($type, ['draft', 'version'], true) || ! is_numeric($id)) {
+                continue;
+            }
+
+            $owners[] = [$type, (int) $id];
+        }
+
+        if ($owners === []) {
+            return false;
+        }
+
+        return MediaUsage::query()
+            ->where('media_id', $media->id)
+            ->where(function ($query) use ($owners) {
+                foreach ($owners as [$type, $id]) {
+                    $query->orWhere(
+                        fn ($inner) => $inner->where('owner_type', $type)->where('owner_id', $id)
+                    );
+                }
+            })
+            ->exists();
+    }
+
     public function unlockedForPasswordArticle(Media $media): bool
     {
         $versionIds = $this->versionIds($media);

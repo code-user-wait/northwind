@@ -18,7 +18,13 @@ class MediaController extends Controller
         if ($media->isPublic() && $access->usedByPublicArticle($media)) {
             $path = $media->public_path;
             $cache = 'public, max-age=86400';
-        } elseif ($isAdmin || $isUploader || ($request->user() && $access->usedByAuthor($media, $request->user()->id)) || $access->unlockedForPasswordArticle($media)) {
+        } elseif (
+            $isAdmin
+            || $isUploader
+            || ($request->user() && $access->usedByAuthor($media, $request->user()->id))
+            || $access->unlockedForPasswordArticle($media)
+            || $access->visibleThroughPreviewSession($media)
+        ) {
             $path = $media->original_path;
             $cache = 'private, no-store';
         } else {

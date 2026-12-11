@@ -95,6 +95,11 @@ class Article extends Model
         return $this->hasMany(Comment::class);
     }
 
+    public function previewTokens(): HasMany
+    {
+        return $this->hasMany(PreviewToken::class);
+    }
+
     public function approvedComments(): HasMany
     {
         return $this->hasMany(Comment::class)->approved()->latest();

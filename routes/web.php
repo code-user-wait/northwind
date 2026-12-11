@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CommentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\MediaController as AdminMediaController;
+use App\Http\Controllers\Admin\PreviewTokenController;
 use App\Http\Controllers\Admin\SeriesController;
 use App\Http\Controllers\Admin\TagController;
 use App\Http\Controllers\Admin\UserController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\FeedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MediaController;
+use App\Http\Controllers\PreviewController;
 use App\Http\Controllers\PublicCommentController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SitemapController;
@@ -29,6 +31,14 @@ Route::get('/search', [SearchController::class, 'index'])->name('search');
 Route::get('/feed', [FeedController::class, 'index'])->name('feed');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/media/{media:uuid}', [MediaController::class, 'show'])->name('media.show');
+
+/*
+ * Signed preview links: read-only, revocable, no login. Registered before the
+ * catch-all so /preview/... never falls through to article path resolution.
+ */
+Route::get('/preview/{token}', [PreviewController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{32,64}')
+    ->name('preview.show');
 
 Route::post('/articles/{article}/comments', [PublicCommentController::class, 'store'])
     ->name('comments.store');
@@ -66,6 +76,9 @@ Route::middleware(['auth', 'writer'])
         Route::get('/articles/{article}/preview', [ArticleController::class, 'preview'])->name('articles.preview');
         Route::get('/articles/{article}/versions', [ArticleController::class, 'versions'])->name('articles.versions');
         Route::post('/articles/{article}/versions/{version}/restore', [ArticleController::class, 'restoreVersion'])->name('articles.versions.restore');
+
+        Route::post('/articles/{article}/preview-tokens', [PreviewTokenController::class, 'store'])->name('articles.preview-tokens.store');
+        Route::delete('/articles/{article}/preview-tokens/{previewToken}', [PreviewTokenController::class, 'destroy'])->name('articles.preview-tokens.destroy');
         Route::match(['post', 'patch'], '/articles/{article}/publish', [ArticleController::class, 'publish'])->name('articles.publish');
         Route::post('/articles/{article}/unpublish', [ArticleController::class, 'unpublish'])->name('articles.unpublish');
         Route::match(['post', 'patch'], '/articles/{article}/schedule', [ArticleController::class, 'schedule'])->name('articles.schedule');

@@ -138,6 +138,8 @@
                                     <a class="btn btn-sm" href="{{ $article->publicUrl() }}" target="_blank" rel="noopener">查看线上</a>
                                 @endif
                             </div>
+
+                            <a class="btn btn-sm btn-block" href="#share-preview">分享预览链接</a>
                         @endif
                     </div>
 
@@ -288,6 +290,82 @@
             </aside>
         </div>
     </form>
+
+    @if (! $isNew)
+        <section class="panel" id="share-preview" style="margin-top: 24px;">
+            <div class="panel-head">
+                <h2>分享预览</h2>
+                <span class="muted small">免登录 · 只读 · 可撤销</span>
+            </div>
+
+            <p class="hint" style="margin: 0 0 14px;">
+                生成一个链接，请别人看还没发布的内容。链接 {{ config('blog.preview_days') }} 天后自动失效，
+                可以随时撤销；预览页不会被搜索引擎收录，也不会暴露后台入口。
+            </p>
+
+            @if (session('preview_link'))
+                <div class="alert alert-success" style="margin-bottom: 14px;">
+                    <strong>链接只显示这一次，请现在复制。</strong>
+                    <div style="display: flex; gap: 8px; margin-top: 8px;">
+                        <input
+                            type="text"
+                            readonly
+                            value="{{ session('preview_link') }}"
+                            onclick="this.select()"
+                            aria-label="预览链接"
+                            style="flex: 1;"
+                        >
+                        <a class="btn btn-sm" href="{{ session('preview_link') }}" target="_blank" rel="noopener noreferrer">打开</a>
+                    </div>
+                </div>
+            @endif
+
+            <form method="POST" action="{{ route('admin.articles.preview-tokens.store', $article) }}" class="form-row" style="grid-template-columns: minmax(0, 240px) auto; align-items: end; gap: 10px;">
+                @csrf
+                <div class="form-field" style="margin: 0;">
+                    <label for="preview_version">预览哪一份内容</label>
+                    <select id="preview_version" name="version_id">
+                        <option value="">最新草稿</option>
+                        @foreach ($previewVersions as $previewVersion)
+                            <option value="{{ $previewVersion->id }}">历史版本 v{{ $previewVersion->version_no }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button class="btn btn-sm" type="submit">生成链接</button>
+            </form>
+
+            @if ($previewTokens->isNotEmpty())
+                <table class="table" style="margin-top: 18px;">
+                    <thead>
+                        <tr>
+                            <th>内容</th>
+                            <th>生成时间</th>
+                            <th>有效期至</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($previewTokens as $previewToken)
+                            <tr>
+                                <td>{{ $previewToken->version ? '历史版本 v'.$previewToken->version->version_no : '最新草稿' }}</td>
+                                <td>{{ $previewToken->created_at?->timezone(config('blog.timezone'))->format('Y-m-d H:i') }}</td>
+                                <td>{{ $previewToken->expires_at?->timezone(config('blog.timezone'))->format('Y-m-d H:i') }}</td>
+                                <td style="text-align: right;">
+                                    <form method="POST" action="{{ route('admin.articles.preview-tokens.destroy', [$article, $previewToken]) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-sm" type="submit">撤销</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @else
+                <p class="hint" style="margin-top: 14px;">还没有生效的预览链接。</p>
+            @endif
+        </section>
+    @endif
 
     <dialog id="media-dialog" class="media-dialog" data-index-url="{{ route('admin.media.index') }}" data-upload-url="{{ route('admin.media.store') }}">
         <div class="media-dialog__head">
