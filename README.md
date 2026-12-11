@@ -54,6 +54,7 @@
 - 现代编辑风格首页：深色首屏、精选文章、最近更新、专栏区块、主题入口。
 - 分类归档 `/category/{slug}`、标签归档 `/tag/{slug}`、专栏 `/series/{slug}`。
 - 文章页：阅读进度、自动目录、阅读时长、作者卡、相关文章、标签、专栏上下篇。
+- 代码块：发布时在服务端做语法高亮，不依赖前端 JS；语言未知或未标注时退化为等宽纯文本。
 - 更新记录：显示首次发布与最后更新日期，以及作者每次发布时写的一句话说明；多次更新可展开查看。
 - 搜索 `/search?q=`，只搜索当前公开版本。
 - RSS `/feed`、sitemap `/sitemap.xml`，只包含公开文章。
@@ -101,6 +102,9 @@
 ./bin/test.sh             # 在容器内跑 PHPUnit
 ./bin/shell.sh            # 进入 app 容器
 ./bin/logs.sh             # 查看 app/db 日志
+
+# 渲染器升级后重渲染历史版本（内容字段不动，只重建 body_html）
+container exec blog-app php artisan blog:rerender-versions --dry-run
 ```
 
 ### 端口与安全
@@ -128,7 +132,7 @@ container exec blog-app php artisan db:seed --class=DemoContentSeeder --force
 
 ```
 app/
-  Console/Commands/       blog:install、blog:reset-password
+  Console/Commands/       blog:install、blog:reset-password、blog:rerender-versions
   Http/Controllers/       公开页、媒体访问、密码解锁、预览链接、后台文章/分类/标签/专栏/评论
   Http/Requests/          登录、草稿保存、发布
   Http/Middleware/        管理员校验、路径规范化、安全响应头
@@ -190,9 +194,9 @@ WHERE article_id = ? AND revision = ?;
 ./bin/test.sh
 ```
 
-当前：**73 个测试、357 个断言通过**。测试使用 `blog_test` 数据库，不用 SQLite。
+当前：**79 个测试、381 个断言通过**。测试使用 `blog_test` 数据库，不用 SQLite。
 
-覆盖：发布后改草稿不影响线上、预览鉴权、自动保存冲突、XSS、登录限速、分类/标签归档、搜索只出公开版本、专栏顺序、评论审核、Feed/sitemap 不泄漏草稿、协议相对路径拒绝、安全响应头、媒体上传/重编码/私有访问、密码门禁、unlisted/private 边界、预览链接的过期/撤销/媒体隔离、版本对比的行级/字符级差异与转义、更新说明的展示与转义、预约时间按站点时区往返。
+覆盖：发布后改草稿不影响线上、预览鉴权、自动保存冲突、XSS、登录限速、分类/标签归档、搜索只出公开版本、专栏顺序、评论审核、Feed/sitemap 不泄漏草稿、协议相对路径拒绝、安全响应头、媒体上传/重编码/私有访问、密码门禁、unlisted/private 边界、预览链接的过期/撤销/媒体隔离、版本对比的行级/字符级差异与转义、更新说明的展示与转义、预约时间按站点时区往返、代码块高亮与转义、重渲染命令。
 
 依赖审计：
 

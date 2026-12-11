@@ -422,7 +422,7 @@ Article::query()
 - 链接只允许 `http`、`https`、`mailto`；外链加 `rel="nofollow noopener"`。
 - 输出再过 HTMLPurifier 白名单：标题、段落、列表、引用、代码、表格、链接、图片、强调、分隔线。
 - 预览和发布共用同一个 `MarkdownRenderer` 服务；快照存 `renderer_version`。
-- 过滤器升级后跑 `blog:rerender-versions`，用 `body_markdown` 重渲染并更新 `body_html` 与 `renderer_version`；内容字段不动，历史语义不变，只替换派生 HTML。
+- 过滤器升级后跑 `blog:rerender-versions`，用 `body_markdown` 重渲染并更新 `body_html` 与 `renderer_version`；内容字段不动，历史语义不变，只替换派生 HTML。（命令已实现，支持 `--dry-run`）
 
 ### 8.4 预览
 
