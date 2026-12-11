@@ -33,12 +33,43 @@
                 <div class="article-meta">
                     <span>By <strong>{{ $article->author?->name ?? '编辑部' }}</strong></span>
                     <span class="meta-dot" aria-hidden="true"></span>
-                    <time datetime="{{ $article->published_at?->toAtomString() }}">
-                        {{ $article->published_at?->timezone(config('blog.timezone'))->format('Y 年 n 月 j 日') }}
+                    <time datetime="{{ $article->first_published_at?->toAtomString() }}">
+                        首次发布 {{ $article->first_published_at?->timezone(config('blog.timezone'))->format('Y 年 n 月 j 日') }}
                     </time>
+                    @if ($article->published_at && $article->first_published_at && ! $article->published_at->equalTo($article->first_published_at))
+                        <span class="meta-dot" aria-hidden="true"></span>
+                        <span>最后更新 {{ $article->published_at->timezone(config('blog.timezone'))->format('Y 年 n 月 j 日') }}</span>
+                    @endif
                     <span class="meta-dot" aria-hidden="true"></span>
                     <span>{{ $article->readingMinutes() }} 分钟阅读</span>
                 </div>
+
+                @if ($updates->isNotEmpty())
+                    @php($latestUpdate = $updates->first())
+                    <p class="article-update">
+                        <span class="article-update__label">最近更新</span>
+                        <span>{{ $latestUpdate->note }}</span>
+                        <time datetime="{{ $latestUpdate->created_at?->toAtomString() }}">
+                            {{ $latestUpdate->created_at?->timezone(config('blog.timezone'))->format('Y-m-d') }}
+                        </time>
+                    </p>
+
+                    @if ($updates->count() > 1)
+                        <details class="article-updates">
+                            <summary>全部更新记录（{{ $updates->count() }} 次）</summary>
+                            <ol>
+                                @foreach ($updates as $update)
+                                    <li>
+                                        <time datetime="{{ $update->created_at?->toAtomString() }}">
+                                            {{ $update->created_at?->timezone(config('blog.timezone'))->format('Y-m-d') }}
+                                        </time>
+                                        <span>{{ $update->note }}</span>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </details>
+                    @endif
+                @endif
             </div>
 
             <x-cover :article="$article" :version="$version" :category="$primaryCategory" :hero="true" />

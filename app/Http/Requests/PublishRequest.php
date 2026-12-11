@@ -31,6 +31,7 @@ class PublishRequest extends FormRequest
             'base_revision' => ['required', 'integer', 'min:1'],
             'title' => ['nullable', 'string', 'max:255'],
             'excerpt' => ['nullable', 'string', 'max:500'],
+            'note' => ['nullable', 'string', 'max:200'],
             'body_markdown' => ['nullable', 'string', 'max:200000'],
         ];
     }

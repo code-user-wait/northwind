@@ -146,6 +146,12 @@
                     </div>
 
                     @if (! $isNew)
+                        <div class="form-field" style="margin: 12px 0 0;">
+                            <label for="publish_note">本次更新说明 <span class="muted" style="font-weight: 400;">（可选）</span></label>
+                            <input id="publish_note" type="text" name="note" maxlength="200" value="{{ old('note') }}" placeholder="例如：补了第三节的代码示例">
+                            <div class="hint">发布后显示在文章页的更新记录里；留空则不显示。</div>
+                        </div>
+
                         <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,.08);">
                             <p class="publish-note" style="margin: 0 0 8px; font-weight: 600;">预约发布</p>
 

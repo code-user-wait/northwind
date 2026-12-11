@@ -23,6 +23,7 @@
                     <tr>
                         <th>版本</th>
                         <th>标题</th>
+                        <th>更新说明</th>
                         <th>发布时间</th>
                         <th>作者</th>
                         <th>操作</th>
@@ -38,6 +39,7 @@
                                 @endif
                             </td>
                             <td>{{ $version->title }}</td>
+                            <td class="muted">{{ $version->note ?? '—' }}</td>
                             <td class="muted">{{ $version->created_at?->timezone(config('blog.timezone'))->format('Y-m-d H:i') }}</td>
                             <td class="muted">{{ $version->creator?->name ?? '—' }}</td>
                             <td>

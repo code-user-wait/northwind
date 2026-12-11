@@ -1719,3 +1719,52 @@ img { max-width: 100%; display: block; }
 .diff-row--change { background: #fffbeb; }
 .diff ins { background: #bbf7d0; text-decoration: none; }
 .diff del { background: #fecaca; }
+
+/* ---- article update history ---- */
+.article-update {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin: 14px 0 0;
+    font-size: .8rem;
+    color: var(--muted);
+}
+.article-update__label {
+    padding: 2px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    font-size: .64rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.article-update time {
+    font-family: var(--font-mono);
+    font-size: .7rem;
+    color: var(--faint);
+}
+.article-updates {
+    margin-top: 8px;
+    font-size: .8rem;
+    color: var(--muted);
+}
+.article-updates summary {
+    cursor: pointer;
+    color: var(--faint);
+    font-size: .74rem;
+}
+.article-updates summary:hover { color: var(--ink); }
+.article-updates ol {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 6px;
+}
+.article-updates li { display: flex; gap: 10px; align-items: baseline; }
+.article-updates time {
+    font-family: var(--font-mono);
+    font-size: .7rem;
+    color: var(--faint);
+    white-space: nowrap;
+}

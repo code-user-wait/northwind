@@ -21,9 +21,9 @@ class ArticlePublisher
         private readonly MediaLibrary $media,
     ) {}
 
-    public function publish(Article $article, int $baseRevision, User $actor): ArticleVersion
+    public function publish(Article $article, int $baseRevision, User $actor, ?string $note = null): ArticleVersion
     {
-        return DB::transaction(function () use ($article, $baseRevision, $actor) {
+        return DB::transaction(function () use ($article, $baseRevision, $actor, $note) {
             $locked = Article::query()->whereKey($article->getKey())->lockForUpdate()->firstOrFail();
             $draft = ArticleDraft::query()->where('article_id', $locked->id)->lockForUpdate()->firstOrFail();
 
@@ -60,6 +60,7 @@ class ArticlePublisher
                 'version_no' => $versionNo,
                 'title' => $title,
                 'excerpt' => $this->excerpt($draft->excerpt, $html),
+                'note' => $this->note($note),
                 'cover_image' => $draft->cover_image,
                 'featured_media_id' => $draft->featured_media_id,
                 'body_markdown' => $body,
@@ -102,9 +103,9 @@ class ArticlePublisher
      * The snapshot is rendered immediately so later draft edits cannot leak
      * into the scheduled release, but its media stays private until it fires.
      */
-    public function schedule(Article $article, int $baseRevision, CarbonImmutable $publishAt, User $actor): ArticleVersion
+    public function schedule(Article $article, int $baseRevision, CarbonImmutable $publishAt, User $actor, ?string $note = null): ArticleVersion
     {
-        return DB::transaction(function () use ($article, $baseRevision, $publishAt, $actor) {
+        return DB::transaction(function () use ($article, $baseRevision, $publishAt, $actor, $note) {
             $locked = Article::query()->whereKey($article->getKey())->lockForUpdate()->firstOrFail();
             $draft = ArticleDraft::query()->where('article_id', $locked->id)->lockForUpdate()->firstOrFail();
 
@@ -131,6 +132,7 @@ class ArticlePublisher
                 'version_no' => $versionNo,
                 'title' => $title,
                 'excerpt' => $this->excerpt($draft->excerpt, $html),
+                'note' => $this->note($note),
                 'cover_image' => $draft->cover_image,
                 'featured_media_id' => $draft->featured_media_id,
                 'body_markdown' => $body,
@@ -260,6 +262,17 @@ class ArticlePublisher
             ->delete();
 
         ArticleVersion::query()->whereKey($versionId)->delete();
+    }
+
+    /**
+     * The publish note is author-supplied prose shown to readers, so it is
+     * trimmed and length-capped here rather than trusted from the request.
+     */
+    private function note(?string $note): ?string
+    {
+        $note = trim((string) $note);
+
+        return $note === '' ? null : mb_substr($note, 0, 200);
     }
 
     private function excerpt(?string $excerpt, string $html): string

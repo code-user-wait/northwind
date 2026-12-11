@@ -259,6 +259,7 @@ class ArticleController extends Controller
                 $article,
                 $baseRevision,
                 $request->user(),
+                (string) $request->input('note', ''),
             );
         } catch (StaleDraftException $exception) {
             return $this->conflict($request, $exception->draft);
@@ -339,7 +340,13 @@ class ArticleController extends Controller
         }
 
         try {
-            $version = $publisher->schedule($article, $baseRevision, $publishAt, $request->user());
+            $version = $publisher->schedule(
+                $article,
+                $baseRevision,
+                $publishAt,
+                $request->user(),
+                (string) $request->input('note', ''),
+            );
         } catch (StaleDraftException $exception) {
             return $this->conflict($request, $exception->draft);
         }

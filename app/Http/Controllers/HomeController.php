@@ -133,6 +133,14 @@ class HomeController extends Controller
             }
         }
 
+        // Publish notes for versions that have actually been live. A pending
+        // scheduled version gets a higher version_no, so it is excluded.
+        $updates = $article->versions()
+            ->where('version_no', '<=', $version->version_no)
+            ->whereNotNull('note')
+            ->orderByDesc('version_no')
+            ->get(['id', 'version_no', 'note', 'created_at']);
+
         $comments = $article->comments_enabled && $article->visibility === 'public'
             ? $article->approvedComments()->get()
             : collect();
@@ -148,6 +156,7 @@ class HomeController extends Controller
             'seriesNext' => $seriesNext,
             'seriesPosition' => $seriesPosition,
             'comments' => $comments,
+            'updates' => $updates,
         ]);
     }
 }

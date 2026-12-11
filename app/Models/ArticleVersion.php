@@ -17,6 +17,7 @@ class ArticleVersion extends Model
         'version_no',
         'title',
         'excerpt',
+        'note',
         'cover_image',
         'featured_media_id',
         'body_markdown',
