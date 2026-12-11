@@ -301,10 +301,13 @@ class ArticleController extends Controller
     {
         $this->authorizeArticle('schedule', $article);
 
+        // The form sends a wall-clock time in the site timezone; the database
+        // stores UTC. Without ->utc() Eloquent writes the local wall time and
+        // reads it back as UTC, which shifts the release by the offset.
         $publishAt = CarbonImmutable::parse(
             (string) $request->input('publish_at'),
             config('blog.timezone'),
-        );
+        )->utc();
 
         if ($publishAt->isPast()) {
             throw ValidationException::withMessages([
