@@ -767,7 +767,7 @@ BLOG_TIMEZONE=Asia/Shanghai
 ### 17.3 第二阶段
 
 - 投稿/审稿工作流：复用 `author` 角色和文章状态，新增 `reviewer`/`editor` 角色与审稿队列。
-- 修订差异对比：复用 `article_versions.body_markdown`，做行级 diff 和“谁改了什么”。
+- 修订差异对比：复用 `article_versions.body_markdown`，做行级 diff 和“谁改了什么”。（行级 diff + 中文按字符高亮已实现；跨版本的“谁改了什么”摘要待做）
 - 专栏多篇排序的批量导入/导出。
 - 主题系统、插件市场、多站点、付费会员、多人实时协作仍往后放。
 
