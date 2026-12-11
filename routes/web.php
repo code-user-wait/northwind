@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AccountController;
+use App\Http\Controllers\Admin\ArticleCompareController;
 use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CommentController;
@@ -76,6 +77,8 @@ Route::middleware(['auth', 'writer'])
         Route::get('/articles/{article}/preview', [ArticleController::class, 'preview'])->name('articles.preview');
         Route::get('/articles/{article}/versions', [ArticleController::class, 'versions'])->name('articles.versions');
         Route::post('/articles/{article}/versions/{version}/restore', [ArticleController::class, 'restoreVersion'])->name('articles.versions.restore');
+
+        Route::get('/articles/{article}/compare', [ArticleCompareController::class, 'show'])->name('articles.compare');
 
         Route::post('/articles/{article}/preview-tokens', [PreviewTokenController::class, 'store'])->name('articles.preview-tokens.store');
         Route::delete('/articles/{article}/preview-tokens/{previewToken}', [PreviewTokenController::class, 'destroy'])->name('articles.preview-tokens.destroy');

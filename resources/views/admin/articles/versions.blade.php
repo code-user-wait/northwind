@@ -29,7 +29,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach ($versions as $version)
+                    @foreach ($versions as $index => $version)
                         <tr>
                             <td>
                                 <strong>v{{ $version->version_no }}</strong>
@@ -41,10 +41,16 @@
                             <td class="muted">{{ $version->created_at?->timezone(config('blog.timezone'))->format('Y-m-d H:i') }}</td>
                             <td class="muted">{{ $version->creator?->name ?? '—' }}</td>
                             <td>
-                                <form method="POST" action="{{ route('admin.articles.versions.restore', [$article, $version]) }}" onsubmit="return confirm('把这个版本复制到工作草稿？线上版本不会改变。');">
-                                    @csrf
-                                    <button class="btn btn-sm" type="submit">恢复为草稿</button>
-                                </form>
+                                <div class="table__actions">
+                                    <a
+                                        class="btn btn-sm"
+                                        href="{{ route('admin.articles.compare', [$article, 'from' => $versions->get($index + 1)?->id ?? 'none', 'to' => $version->id]) }}"
+                                    >与上一版对比</a>
+                                    <form method="POST" action="{{ route('admin.articles.versions.restore', [$article, $version]) }}" onsubmit="return confirm('把这个版本复制到工作草稿？线上版本不会改变。');">
+                                        @csrf
+                                        <button class="btn btn-sm" type="submit">恢复为草稿</button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

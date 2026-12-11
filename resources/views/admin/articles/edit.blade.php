@@ -139,6 +139,8 @@
                                 @endif
                             </div>
 
+                            <a class="btn btn-sm btn-block" href="{{ route('admin.articles.compare', $article) }}">查看改动（线上 vs 草稿）</a>
+
                             <a class="btn btn-sm btn-block" href="#share-preview">分享预览链接</a>
                         @endif
                     </div>

@@ -1691,3 +1691,31 @@ img { max-width: 100%; display: block; }
 .account-meta dt { color: var(--faint); font-size: .72rem; }
 .account-meta dd { margin: 0; font-weight: 500; }
 .form-error { margin: 6px 0 0; color: #b42318; font-size: .72rem; }
+
+/* ---- version diff ---- */
+.diff-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: .78rem;
+}
+.diff-side { font-weight: 600; }
+.diff-arrow { color: var(--faint); }
+.diff-stat { margin-left: auto; font-family: var(--font-mono); font-size: .72rem; }
+.diff-stat--add { color: #15803d; }
+.diff-stat--del { color: #b91c1c; }
+
+.diff { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: .76rem; line-height: 1.6; }
+.diff td { padding: 4px 10px; vertical-align: top; border-bottom: 1px solid rgba(0, 0, 0, .04); }
+.diff tr:last-child td { border-bottom: 0; }
+.diff-sign { width: 30px; text-align: center; color: var(--faint); user-select: none; }
+.diff-text { white-space: pre-wrap; word-break: break-word; }
+.diff-row--add { background: #f0fdf4; }
+.diff-row--del { background: #fef2f2; }
+.diff-row--change { background: #fffbeb; }
+.diff ins { background: #bbf7d0; text-decoration: none; }
+.diff del { background: #fecaca; }
