@@ -1,5 +1,13 @@
 # Northwind Blog changelog
 
+## v0.1.1
+
+- Enforce media permissions for article covers and inline images across draft saves, version restores, and immediate or scheduled publication.
+- Keep draft content and image references in sync when a save fails.
+- Apply the same access rules to existing media references. If an image is unavailable after upgrading, select a replacement from the article author’s library.
+
+No database migration is required for this patch.
+
 ## v0.1.0
 
 The first Northwind Blog release brings Markdown editing, versioned publishing, and series navigation to independent writers and small editorial teams.
