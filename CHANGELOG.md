@@ -1,8 +1,8 @@
 # Northwind Blog changelog
 
-## Unreleased
+## v0.1.0
 
-This section describes the current development build. There is no tagged release yet.
+The first Northwind Blog release brings Markdown editing, versioned publishing, and series navigation to independent writers and small editorial teams.
 
 ### Publishing
 
@@ -20,3 +20,7 @@ This section describes the current development build. There is no tagged release
 
 - Added an English [setup guide](README.md) and [security policy](SECURITY.md).
 - Documented the [private advisory process](docs/security/cve-request-playbook.md) for maintainers.
+
+### Dependencies
+
+- Updated Laravel Framework to 12.77.0, Guzzle to 7.17.5, and Guzzle PSR-7 to 2.13.8.

@@ -1,9 +1,15 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "code-user-wait/northwind",
     "type": "project",
     "description": "Northwind Blog is a self-hosted Laravel blog for independent writers and small editorial teams.",
-    "keywords": ["laravel", "framework"],
+    "keywords": ["blog", "laravel", "markdown", "publishing", "self-hosted"],
+    "homepage": "https://github.com/code-user-wait/northwind",
+    "support": {
+        "issues": "https://github.com/code-user-wait/northwind/issues",
+        "source": "https://github.com/code-user-wait/northwind",
+        "security": "https://github.com/code-user-wait/northwind/security/policy"
+    },
     "license": "MIT",
     "require": {
         "php": "^8.2",

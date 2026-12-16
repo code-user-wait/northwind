@@ -2,11 +2,12 @@
 
 ## Supported versions
 
-Northwind Blog currently receives security fixes on the `main` branch. The project has no tagged release. After the first release, we plan to support the latest minor release line and the previous minor line.
+Northwind Blog receives security fixes on the `main` branch. When reporting an issue, include the release tag or full commit ID. We plan to support the latest minor release line and the previous minor line as the project grows.
 
 | Version | Security support |
 | --- | --- |
 | Latest commit on `main` | Supported |
+| `v0.1.x` | Report issues against the latest patch release |
 | Archived forks and snapshots | Unsupported |
 
 ## Report a vulnerability

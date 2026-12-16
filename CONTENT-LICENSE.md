@@ -8,9 +8,6 @@ The application source code is licensed under the MIT License. See [LICENSE](LIC
 
 Copyright (c) 2026 Northwind Blog contributors.
 
-If this is your project, replace the copyright line in `LICENSE` with your legal
-name or organization before publishing.
-
 ## 2. Demo prose
 
 The demo article text in `database/seeders/DemoContentSeeder.php` is licensed
