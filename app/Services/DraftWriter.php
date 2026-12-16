@@ -9,25 +9,31 @@ use Illuminate\Support\Facades\DB;
 
 class DraftWriter
 {
+    public function __construct(private readonly MediaLibrary $media) {}
+
     public function save(ArticleDraft $draft, int $baseRevision, array $data, User $user): int
     {
-        $updated = ArticleDraft::query()
-            ->whereKey($draft->id)
-            ->where('revision', $baseRevision)
-            ->update([
-                'title' => trim((string) ($data['title'] ?? '')),
-                'excerpt' => $this->nullableString($data['excerpt'] ?? null),
-                'cover_image' => $this->nullableString($data['cover_image'] ?? null),
-                'featured_media_id' => ($data['featured_media_id'] ?? null) ?: null,
-                'body_markdown' => (string) ($data['body_markdown'] ?? ''),
-                'revision' => DB::raw('revision + 1'),
-                'updated_by' => $user->id,
-                'updated_at' => now(),
-            ]);
+        DB::transaction(function () use ($draft, $baseRevision, $data, $user) {
+            $updated = ArticleDraft::query()
+                ->whereKey($draft->id)
+                ->where('revision', $baseRevision)
+                ->update([
+                    'title' => trim((string) ($data['title'] ?? '')),
+                    'excerpt' => $this->nullableString($data['excerpt'] ?? null),
+                    'cover_image' => $this->nullableString($data['cover_image'] ?? null),
+                    'featured_media_id' => ($data['featured_media_id'] ?? null) ?: null,
+                    'body_markdown' => (string) ($data['body_markdown'] ?? ''),
+                    'revision' => DB::raw('revision + 1'),
+                    'updated_by' => $user->id,
+                    'updated_at' => now(),
+                ]);
 
-        if ($updated === 0) {
-            throw new StaleDraftException($draft->fresh());
-        }
+            if ($updated === 0) {
+                throw new StaleDraftException($draft->fresh());
+            }
+
+            $this->media->syncDraft($draft->refresh());
+        });
 
         return $baseRevision + 1;
     }

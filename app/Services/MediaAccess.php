@@ -3,10 +3,10 @@
 namespace App\Services;
 
 use App\Models\Article;
-use App\Models\ArticleDraft;
 use App\Models\ArticleVersion;
 use App\Models\Media;
 use App\Models\MediaUsage;
+use Illuminate\Database\Eloquent\Builder;
 
 class MediaAccess
 {
@@ -26,28 +26,6 @@ class MediaAccess
                 ->where('is_public', true)
                 ->whereIn('visibility', ['public', 'unlisted'])
                 ->whereNull('deleted_at'))
-            ->exists();
-    }
-
-    public function usedByAuthor(Media $media, int $userId): bool
-    {
-        $versionIds = $this->versionIds($media);
-        $draftIds = MediaUsage::query()
-            ->where('media_id', $media->id)
-            ->where('owner_type', 'draft')
-            ->pluck('owner_id')
-            ->all();
-
-        if ($versionIds !== [] && ArticleVersion::query()
-            ->whereIn('id', $versionIds)
-            ->whereHas('article', fn ($query) => $query->where('author_id', $userId))
-            ->exists()) {
-            return true;
-        }
-
-        return $draftIds !== [] && ArticleDraft::query()
-            ->whereIn('id', $draftIds)
-            ->whereHas('article', fn ($query) => $query->where('author_id', $userId))
             ->exists();
     }
 
@@ -84,8 +62,7 @@ class MediaAccess
             return false;
         }
 
-        return MediaUsage::query()
-            ->where('media_id', $media->id)
+        return $this->authorizedUsages($media)
             ->where(function ($query) use ($owners) {
                 foreach ($owners as [$type, $id]) {
                     $query->orWhere(
@@ -119,10 +96,27 @@ class MediaAccess
         return false;
     }
 
-    private function versionIds(Media $media): array
+    // Older usage rows are references, not proof that the article can share this file.
+    private function authorizedUsages(Media $media): Builder
     {
+        $allowedAuthor = fn (Builder $author) => $author->where(function (Builder $query) use ($media) {
+            $query->whereKey($media->uploader_id)->orWhere('role', 'admin');
+        });
+
         return MediaUsage::query()
             ->where('media_id', $media->id)
+            ->where(function (Builder $query) use ($allowedAuthor) {
+                foreach (['draft', 'version'] as $type) {
+                    $query->orWhere(fn (Builder $usage) => $usage
+                        ->where('owner_type', $type)
+                        ->whereHas($type.'.article.author', $allowedAuthor));
+                }
+            });
+    }
+
+    private function versionIds(Media $media): array
+    {
+        return $this->authorizedUsages($media)
             ->where('owner_type', 'version')
             ->pluck('owner_id')
             ->all();

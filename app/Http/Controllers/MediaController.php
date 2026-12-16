@@ -21,7 +21,6 @@ class MediaController extends Controller
         } elseif (
             $isAdmin
             || $isUploader
-            || ($request->user() && $access->usedByAuthor($media, $request->user()->id))
             || $access->unlockedForPasswordArticle($media)
             || $access->visibleThroughPreviewSession($media)
         ) {

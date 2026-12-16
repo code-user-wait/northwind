@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Exceptions\StaleDraftException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PublishRequest;
-use App\Http\Requests\ScheduleRequest;
 use App\Http\Requests\SaveDraftRequest;
+use App\Http\Requests\ScheduleRequest;
 use App\Models\Article;
 use App\Models\ArticleDraft;
 use App\Models\ArticleVersion;
@@ -172,13 +172,9 @@ class ArticleController extends Controller
         ]);
     }
 
-    public function updateDraft(SaveDraftRequest $request, Article $article, DraftWriter $writer, SlugService $slugs, MediaLibrary $mediaLibrary): JsonResponse|RedirectResponse
+    public function updateDraft(SaveDraftRequest $request, Article $article, DraftWriter $writer, SlugService $slugs): JsonResponse|RedirectResponse
     {
         $this->authorizeArticle('update', $article);
-
-        if (! $article->isPublished() && $request->filled('slug')) {
-            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
-        }
 
         $draft = $article->draft()->firstOrFail();
 
@@ -193,12 +189,13 @@ class ArticleController extends Controller
             return $this->conflict($request, $exception->draft);
         }
 
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
+        }
+
         if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
             $this->syncMeta($article, $request);
         }
-
-        $draft->refresh();
-        $mediaLibrary->syncDraft($draft);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -231,10 +228,6 @@ class ArticleController extends Controller
     {
         $this->authorizeArticle('publish', $article);
 
-        if (! $article->isPublished() && $request->filled('slug')) {
-            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
-        }
-
         $baseRevision = $request->integer('base_revision');
 
         if ($request->hasAny(['title', 'excerpt', 'body_markdown', 'featured_media_id'])) {
@@ -248,6 +241,10 @@ class ArticleController extends Controller
             } catch (StaleDraftException $exception) {
                 return $this->conflict($request, $exception->draft);
             }
+        }
+
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
         }
 
         if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
@@ -316,10 +313,6 @@ class ArticleController extends Controller
             ]);
         }
 
-        if (! $article->isPublished() && $request->filled('slug')) {
-            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
-        }
-
         $baseRevision = $request->integer('base_revision');
 
         if ($request->hasAny(['title', 'excerpt', 'body_markdown', 'featured_media_id'])) {
@@ -333,6 +326,10 @@ class ArticleController extends Controller
             } catch (StaleDraftException $exception) {
                 return $this->conflict($request, $exception->draft);
             }
+        }
+
+        if (! $article->isPublished() && $request->filled('slug')) {
+            $article->forceFill(['slug' => $slugs->make((string) $request->input('slug'), $article->id)])->save();
         }
 
         if ($request->hasAny(['categories', 'primary_category', 'tags', 'series_id', 'comments_enabled', 'visibility', 'access_password', 'clear_password'])) {
@@ -382,7 +379,7 @@ class ArticleController extends Controller
         return view('admin.articles.versions', compact('article', 'versions'));
     }
 
-    public function restoreVersion(Request $request, Article $article, ArticleVersion $version, AuditLogger $audit): RedirectResponse
+    public function restoreVersion(Request $request, Article $article, ArticleVersion $version, AuditLogger $audit, DraftWriter $writer): JsonResponse|RedirectResponse
     {
         $this->authorizeArticle('restore', $article);
 
@@ -390,14 +387,13 @@ class ArticleController extends Controller
 
         $draft = $article->draft()->firstOrFail();
 
-        $draft->forceFill([
-            'title' => $version->title,
-            'excerpt' => $version->excerpt,
-            'cover_image' => $version->cover_image,
-            'body_markdown' => $version->body_markdown,
-            'revision' => $draft->revision + 1,
-            'updated_by' => $request->user()->id,
-        ])->save();
+        try {
+            $writer->save($draft, $draft->revision, $version->only([
+                'title', 'excerpt', 'cover_image', 'featured_media_id', 'body_markdown',
+            ]), $request->user());
+        } catch (StaleDraftException $exception) {
+            return $this->conflict($request, $exception->draft);
+        }
 
         $audit->log($request->user(), 'article.version_restored', $article, [
             'version_id' => $version->id,

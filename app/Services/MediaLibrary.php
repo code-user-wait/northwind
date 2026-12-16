@@ -7,6 +7,7 @@ use App\Models\ArticleVersion;
 use App\Models\Media;
 use App\Models\MediaUsage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class MediaLibrary
 {
@@ -14,31 +15,44 @@ class MediaLibrary
 
     public function syncDraft(ArticleDraft $draft): void
     {
-        $this->sync('draft', $draft->id, $draft->body_markdown, $draft->featured_media_id, false);
+        $this->sync($draft, false);
     }
 
     public function syncVersion(ArticleVersion $version, bool $public): void
     {
-        $this->sync('version', $version->id, $version->body_markdown, $version->featured_media_id, $public);
+        $this->sync($version, $public);
     }
 
-    private function sync(string $ownerType, int $ownerId, ?string $body, ?int $featuredId, bool $public): void
+    private function sync(ArticleDraft|ArticleVersion $owner, bool $public): void
     {
-        $uuids = [];
+        $ownerType = $owner instanceof ArticleDraft ? 'draft' : 'version';
+        $ownerId = $owner->id;
+        $featuredId = $owner->featured_media_id;
 
-        if ($body) {
-            preg_match_all('/!\[[^\]]*\]\(media:([0-9a-f-]{36})\)/i', $body, $matches);
-            $uuids = array_values(array_unique($matches[1] ?? []));
+        preg_match_all('/!\[[^\]]*\]\(media:([0-9a-f-]{36})\)/i', (string) $owner->body_markdown, $matches);
+        $uuids = array_unique(array_map('strtolower', $matches[1]));
+
+        // The article owner's library also applies to restores and background publication.
+        $library = Media::query();
+        if ($uuids !== [] || $featuredId) {
+            $author = $owner->article->author()->firstOrFail();
+            if (! $author->isAdmin()) {
+                $library->where('uploader_id', $author->id);
+            }
         }
 
-        $mediaByUuid = Media::query()
-            ->whereIn('uuid', $uuids)
-            ->get()
-            ->keyBy('uuid');
+        $inlineMedia = (clone $library)->whereIn('uuid', $uuids)->get();
+        $featured = $featuredId ? $library->find($featuredId) : null;
 
-        $featured = $featuredId ? Media::query()->find($featuredId) : null;
+        if ($inlineMedia->count() !== count($uuids)) {
+            throw ValidationException::withMessages(['body_markdown' => '正文中有无法使用的图片，请从媒体库重新选择。']);
+        }
 
-        DB::transaction(function () use ($ownerType, $ownerId, $mediaByUuid, $featured, $public) {
+        if ($featuredId && ! $featured) {
+            throw ValidationException::withMessages(['featured_media_id' => '封面图片不可用，请从媒体库重新选择。']);
+        }
+
+        DB::transaction(function () use ($ownerType, $ownerId, $inlineMedia, $featured, $public) {
             MediaUsage::query()
                 ->where('owner_type', $ownerType)
                 ->where('owner_id', $ownerId)
@@ -46,7 +60,7 @@ class MediaLibrary
 
             $usages = [];
 
-            foreach ($mediaByUuid as $media) {
+            foreach ($inlineMedia as $media) {
                 $usages[] = ['media' => $media, 'role' => 'inline'];
             }
 
