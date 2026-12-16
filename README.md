@@ -76,7 +76,7 @@ container exec blog-app php artisan db:seed --class=DemoContentSeeder --force
 - Share a read-only preview of the latest draft or a specific version. Signed links work without signing in, expire automatically, and can be revoked.
 - Choose public, unlisted, password-protected, or private visibility. A successful password unlock lasts for the session. Password-protected articles stay out of listings, search, RSS, sitemaps, and recommendations.
 - Approve comments, mark them as spam, or delete them. Comments start in moderation and are disabled on nonpublic articles.
-- Manage author accounts. The admin dashboard currently requires an administrator account. Login attempts are rate-limited, disabled accounts cannot sign in, and sessions regenerate on login.
+- Administrators can create author accounts and manage site-wide categories, tags, and series. Authors can sign in to the dashboard and work on their own articles. Login attempts are rate-limited, disabled accounts cannot sign in, and sessions regenerate on login.
 
 ## How publishing works
 
@@ -174,7 +174,7 @@ The local setup is intended for development. Before exposing a deployment, revie
 
 ## Roadmap
 
-The [feature roadmap](FEATURE-ROADMAP.md) describes media, visibility, preview links, and planned map blocks. Other pending work includes permalink presets and redirects, author invitations and isolation, comment notifications, two-factor authentication, self-service password resets, a backup and restore interface, and production deployment tooling. A full Content Security Policy still needs nonces for inline scripts.
+The [feature roadmap](FEATURE-ROADMAP.md) describes media, visibility, preview links, and planned map blocks. Other pending work includes permalink presets and redirects, comment notifications, two-factor authentication, self-service password resets, a backup and restore interface, and production deployment tooling. A full Content Security Policy still needs nonces for inline scripts.
 
 ## License
 
